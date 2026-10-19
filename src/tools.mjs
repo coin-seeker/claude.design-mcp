@@ -80,7 +80,7 @@ const ARTIFACTS_DESCRIPTIONS = {
 };
 
 const ARTIFACTS_PROPERTIES = {
-  account: 'Default main. Other accounts (sub or added) only on request; design_login with a new name adds one.',
+  account: 'Default main. Other accounts (sub or added) only on request, or when design_usage shows main short of publishes for the planned work; design_login with a new name adds one.',
   effort: 'low|medium|high|extra|max; default extra; xhigh=extra.',
   model: 'Default opus-5.5.',
 };

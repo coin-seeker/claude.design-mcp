@@ -17,6 +17,7 @@ import { confirmSubmitted, monitorUntilSettled, waitForArtifactTurn } from './ge
 import { artifactIdFromUrl, parseDesignLocation } from './surface.mjs';
 import { readChatMessages, chatPromptCount, chatIdle, findWorkspaceSessionId } from './chat-turn.mjs';
 import { ensureBypassMode } from './auto-approve.mjs';
+import { withPublishGuidance } from './publish-guidance.mjs';
 
 export { confirmSubmitted, monitorUntilSettled } from './generation-wait.mjs';
 export { artifactsEdit } from './edit.mjs';
@@ -116,7 +117,7 @@ export async function artifactsCreate(args = {}, overrides = {}) {
         if (!(error instanceof ArtifactsHttpError) || error.status !== 404) throw error;
         baseline = EMPTY_SIGNATURE;
       }
-      await deps.sendPrompt(page, prompt);
+      await deps.sendPrompt(page, withPublishGuidance(prompt));
       sent = true;
       deps.updateEntry(projectId, { pendingCreateAt: null });
       await deps.confirmSubmitted(scoped, created.surface === 'chat' ? created : sessionId, 0, deps);
@@ -179,7 +180,7 @@ export async function artifactsIterate(args = {}, overrides = {}) {
     const baseline = deps.artifactSignature((await deps.getManifest(scoped, projectId, deps)).files);
     const before = chat ? chatPromptCount(await deps.readChatMessages(scoped, chat.chatId, deps))
       : (await deps.readAllEvents(scoped, sessionId, deps)).filter(isRealPrompt).length;
-    await deps.sendPrompt(page, prompt);
+    await deps.sendPrompt(page, withPublishGuidance(prompt));
     await deps.confirmSubmitted(scoped, chat ?? sessionId, before, deps);
     const workspaceSessionId = chat ? entry.workspaceSessionId
       ?? await deps.findWorkspaceSessionId(scoped, chat.chatId, deps).catch(() => null) : null;

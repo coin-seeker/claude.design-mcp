@@ -9,6 +9,7 @@ import { resolveDesign } from './artifacts/listing.mjs';
 import { artifactsPreview } from './artifacts/preview.mjs';
 import { artifactsSystemSync } from './artifacts/ds-sync.mjs';
 import { artifactsHistory } from './artifacts/history-tool.mjs';
+import { artifactsUsage } from './artifacts/usage.mjs';
 import { withAccount } from './accounts.mjs';
 import { beginActivity, endActivity } from './idle-close.mjs';
 import { resolveAccountFor } from './account-routing.mjs';
@@ -34,6 +35,7 @@ export const ARTIFACTS_IMPL = {
   design_get: artifactsGet, design_status: artifactsStatus, design_check: artifactsCheck,
   design_edit: artifactsEdit, design_delete: artifactsDelete, design_variants: artifactsVariants,
   design_system_sync: artifactsSystemSync, design_system_list: artifactsSystemList, design_history: artifactsHistory,
+  design_usage: artifactsUsage,
 };
 
 export const IMPL = Object.fromEntries(Object.keys(STANDALONE_IMPL).map((name) => [name,
@@ -74,6 +76,7 @@ const ARTIFACTS_DESCRIPTIONS = {
   design_variants: 'Async artifacts, max 3 concurrent; poll ids with design_check. Require designSystem XOR withoutDesignSystem:true. No preview.',
   design_system_sync: 'Package zip (package.json + styles.css or components/bundle.css) to Design System Cowork/chat; SHA-256 verification. Consumes turns unless precheck skips.',
   design_system_list: 'List account Design Systems. Background API.',
+  design_usage: 'Today\'s Artifact publish count per account (limit 200/day, resets UTC midnight = 09:00 KST). No account = every account, recounting only running Chromes; account = count it (may launch). Cached 5 min; refresh:true recounts. Check before multi-draft work and split across accounts by remaining.',
 };
 
 const ARTIFACTS_PROPERTIES = {

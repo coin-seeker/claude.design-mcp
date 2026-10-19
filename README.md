@@ -29,7 +29,7 @@ The migration progressed in these releases:
   registers one (own profile, CDP port from `9379`); `sub` is unchanged.
 - **0.9.0:** optional `account: "main" | "sub"` isolates sub in `chrome-profile-sub`
   on CDP `9378`; project-id follow-ups resolve the account from the local index.
-  Sub is opt-in only. Chat surfaces (`/chat/<uuid>?artifact=<id>`) are also supported.
+  Sub is opt-in (or chosen by the skill when `design_usage` shows main short of publishes). Chat surfaces (`/chat/<uuid>?artifact=<id>`) are also supported.
 - **0.9.1:** Chat live status uses the conversation list's `workspace_session_id`
   to read the backing session; idle `review_ready` is a finished bucket alongside
   `completed` and `blocked`. Message-based checks remain the discovery-failure fallback.
@@ -54,6 +54,11 @@ The migration progressed in these releases:
 - **0.15.1:** pull/preview download uploaded blobs from the frame's versioned
   `/_f/<ver>/_blob/<id>` path (the bare `/_blob/<id>` answers 404 to the asset token), so
   pulled `.dc.html` images resolve to the local `_blob/` copies.
+- **0.18.0:** Cowork tool permission prompts are auto-approved and the session switches to
+  `bypassPermissions` right after submit (`CLAUDE_DESIGN_AUTO_APPROVE=0` opts out).
+- **0.19.0:** create/iterate prompts end with a note asking Claude to batch Artifact publishes
+  into one call (`CLAUDE_DESIGN_BATCH_PUBLISH=0` opts out), and `design_usage` reports today's
+  publish count per account against the 200/day limit (UTC-midnight reset).
 
 ## Using it from OpenCode (claude-design skill)
 
@@ -274,6 +279,7 @@ Re-review this verdict if any of these conditions occurs:
 | `design_system_sync` | Create or update a **Design System artifact** through a usage-consuming Cowork turn — `dir`, `model?`, `effort?`, `timeoutMs?` (standalone: Claude Code `/design-sync`) |
 | `design_system_list` | List Design System instances (name + id + optional publication/default fields); standalone follows the project list |
 | `design_history` | Read prompt turns, assistant replies and turn results for an artifact; artifacts backend only |
+| `design_usage` | Today's Artifact publish count per account (limit 200, resets UTC midnight) — `account?` (count that account, may launch its Chrome), `refresh?`; without `account` only accounts with a running Chrome are recounted, others return the cached count with `stale: true`. A `publish 429` seen today marks the account `limitHit`. Cached 5 min in memory and `~/.cache/claude-design-mcp/usage.json`; artifacts backend only |
 
 Every tool also accepts an optional `caller` object — `{ directory, sessionID, agent, project? }` — that
 the MCP client may inject to say who is calling. It is never a generation argument: the dispatcher strips

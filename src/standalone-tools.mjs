@@ -38,6 +38,7 @@ export const STANDALONE_TOOLS = [
   { name: 'design_variants', description: 'Generate multiple design variants of one prompt in parallel (max 3 concurrent), each as its own project, optionally with preview screenshots. designSystem grounds every variant in the same account design system. Grounding is mandatory: pass exactly one of designSystem or withoutDesignSystem: true (optionally with withoutDesignSystemReason), never both, never neither. The whole fan-out is refused before any project is created.', inputSchema: schema({ prompt: { type: 'string' }, count: { type: 'number' }, axis: { type: 'string' }, name: { type: 'string' }, preview: { type: 'boolean' }, model: { type: 'string' }, designSystem: { type: 'string' }, withoutDesignSystem: { type: 'boolean' }, withoutDesignSystemReason: { type: 'string' } }, ['prompt']) },
   { name: 'design_system_sync', description: 'Sync a materialized design-system package directory to claude.ai using Claude Code /design-sync. The package must contain package.json and styles.css.', inputSchema: schema({ dir: { type: 'string' }, model: { type: 'string', description: 'Artifacts sync model (default opus-5.5); standalone ignores this.' }, effort: { type: 'string', description: 'Artifacts sync effort (default extra); standalone ignores this.' }, timeoutMs: { type: 'number', description: 'Sync timeout in milliseconds (default 900000).' } }, ['dir']) },
   { name: 'design_system_list', description: 'List the claude.ai design systems visible to the logged-in account. Read-only RPC in an existing background claude.ai page; never opens, focuses, or navigates a visible tab.', inputSchema: schema({}) },
+  { name: 'design_usage', description: 'Daily Artifact publish usage per account requires the artifacts backend.', inputSchema: schema({ refresh: { type: 'boolean' } }) },
 ];
 function requireString(value, name) {
   const text = String(value ?? '').trim();
@@ -251,4 +252,5 @@ async function design_system_sync(args = {}) {
 
 export const STANDALONE_IMPL = { design_login, design_list, design_create, design_iterate, design_pull, design_preview, design_get, design_status, design_check, design_edit, design_delete, design_variants, design_system_sync, design_system_list,
   design_history: async () => { throw new Error('design_history requires the artifacts backend'); },
+  design_usage: async () => { throw new Error('design_usage requires the artifacts backend'); },
 };

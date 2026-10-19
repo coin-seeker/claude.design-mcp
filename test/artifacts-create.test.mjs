@@ -34,7 +34,7 @@ export function fixture(patch = {}) {
 test('Given a fresh grounded design, when creating, then composer submission follows the approved sequence', async () => {
   const { deps, calls } = fixture();
   const result = await artifactsCreate({ prompt: 'card', designSystem: 'Brand', wait: false }, deps);
-  assert.deepEqual(calls, ['session', 'open', 'index-pending', 'retitle', 'index', 'model', 'effort', 'DS', 'baseline', 'send', 'index-ready', 'confirm', 'index-submit', 'monitor']);
+  assert.deepEqual(calls, ['session', 'open', 'index-pending', 'retitle', 'index', 'model', 'effort', 'DS', 'baseline', 'send', 'index-ready', 'confirm', 'POST /v1/code/sessions/cse_test/events', 'index-submit', 'monitor']);
   assert.deepEqual(Object.keys(result).sort(), ['projectId', 'name', 'url', 'sessionId', 'backend', 'submitted', 'pending', 'model', 'effort', 'designSystem'].sort());
   assert.equal(result.url, 'https://claude.ai/cowork/cse_test?artifact=id');
 });

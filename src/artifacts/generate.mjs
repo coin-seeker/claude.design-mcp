@@ -16,6 +16,7 @@ import * as composer from './composer.mjs';
 import { confirmSubmitted, monitorUntilSettled, waitForArtifactTurn } from './generation-wait.mjs';
 import { artifactIdFromUrl, parseDesignLocation } from './surface.mjs';
 import { readChatMessages, chatPromptCount, chatIdle, findWorkspaceSessionId } from './chat-turn.mjs';
+import { ensureBypassMode } from './auto-approve.mjs';
 
 export { confirmSubmitted, monitorUntilSettled } from './generation-wait.mjs';
 export { artifactsEdit } from './edit.mjs';
@@ -24,8 +25,20 @@ const FLOW_DEPS = {
   ensureSession, withOperationPage, withRpcPage, frameRequest, ccrRequest,
   findByName, updateEntry, removeEntry, readIndex, readChatMessages, findWorkspaceSessionId, resolveDesign, resolveSessionId, getManifest, artifactSignature,
   readAllEvents, ...composer, confirmSubmitted, monitorUntilSettled, waitForArtifactTurn, now: Date.now,
-  artifactsIterate, logEvent,
+  artifactsIterate, logEvent, ensureBypassMode,
 };
+
+// Unattended runs: switch the Cowork session to bypassPermissions as soon as the prompt lands, so tools
+// never stop the turn on a permission prompt. Failure only loses the head start — design_check still
+// answers any prompt that appears (auto-approve.mjs).
+async function bypassPermissions(scoped, projectId, sessionId, deps) {
+  if (!sessionId) return;
+  try {
+    if (await deps.ensureBypassMode(scoped, sessionId, deps)) deps.logEvent('artifacts.bypass_mode_set', { projectId, sessionId });
+  } catch (error) {
+    deps.logEvent('artifacts.bypass_mode_failed', { projectId, sessionId, error: String(error?.message ?? error) });
+  }
+}
 
 function requireString(value, name) {
   const text = String(value ?? '').trim();
@@ -109,6 +122,7 @@ export async function artifactsCreate(args = {}, overrides = {}) {
       await deps.confirmSubmitted(scoped, created.surface === 'chat' ? created : sessionId, 0, deps);
       const workspaceSessionId = created.surface === 'chat'
         ? await deps.findWorkspaceSessionId(scoped, created.chatId, deps).catch(() => null) : null;
+      await bypassPermissions(scoped, projectId, created.surface === 'chat' ? workspaceSessionId : sessionId, deps);
       deps.updateEntry(projectId, { ...(workspaceSessionId ? { workspaceSessionId } : {}), lastSubmitSignature: baseline, submittedAt: new Date(deps.now()).toISOString(), promptCountAtSubmit: 1 });
       const echo = system.name ? { designSystem: system.name } : designSystemChoiceEcho(choice);
       const result = await finishTurn(scoped, { ...created, model: model.apiId, effort: selectedEffort, echo, baseline, wait: args.wait !== false, timeoutMs: Number(args.timeoutMs ?? 360_000) }, deps);
@@ -169,6 +183,7 @@ export async function artifactsIterate(args = {}, overrides = {}) {
     await deps.confirmSubmitted(scoped, chat ?? sessionId, before, deps);
     const workspaceSessionId = chat ? entry.workspaceSessionId
       ?? await deps.findWorkspaceSessionId(scoped, chat.chatId, deps).catch(() => null) : null;
+    await bypassPermissions(scoped, projectId, chat ? workspaceSessionId : sessionId, deps);
     deps.updateEntry(projectId, { sessionId, ...(chat ? { surface: chat.surface, chatId: chat.chatId } : {}), ...(workspaceSessionId ? { workspaceSessionId } : {}), lastSubmitSignature: baseline, submittedAt: new Date(deps.now()).toISOString(), promptCountAtSubmit: before + 1 });
     return finishTurn(scoped, { projectId, sessionId, ...chat, model: model.apiId, effort: selectedEffort, echo, baseline, wait: args.wait !== false, timeoutMs: Number(args.timeoutMs ?? 240_000) }, deps);
   });

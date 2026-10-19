@@ -52,11 +52,12 @@ export function frameRequest(scoped, method, pathAndQuery, body) {
   });
 }
 
-// Non-GET calls send an empty JSON body, as the web app does for DELETE /v1/code/sessions/<cse>.
-export async function ccrRequest(scoped, path, method = 'GET') {
+// Non-GET calls send an empty JSON body unless one is given, as the web app does for
+// DELETE /v1/code/sessions/<cse>; POST …/events carries `{ events }`.
+export async function ccrRequest(scoped, path, method = 'GET', body = {}) {
   const result = await request(scoped, path, {
     method,
-    ...(method === 'GET' ? {} : { body: {} }),
+    ...(method === 'GET' ? {} : { body }),
     headers: {
       'anthropic-beta': 'ccr-byoc-2025-07-29',
       'anthropic-version': '2023-06-01',

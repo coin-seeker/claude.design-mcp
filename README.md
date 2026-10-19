@@ -106,7 +106,8 @@ timeout (`TimeoutError`, `signal timed out`, `Timeout <n>ms exceeded`) is retrie
 
 | Status | Artifacts meaning |
 |---|---|
-| `awaiting_input` | Session requires action (`requiresAction`: `{ type, toolName?, fields }` — `type` falls back to `unknown`, `fields` lists key names only, values are never copied), or the turn ended in bucket `blocked` with no new output (`problem: "need_input: <Claude's question>"`) |
+| `awaiting_input` | Session requires action that is not a tool permission prompt (`requiresAction`: `{ type, toolName?, fields }` — `type` falls back to `unknown`, `fields` lists key names only, values are never copied), or the turn ended in bucket `blocked` with no new output (`problem: "need_input: <Claude's question>"`) |
+| `generating` + `autoApproved` | A Cowork tool permission prompt (Bash, Write, …) was answered with allow (session rule) and the session switched to `bypassPermissions`; the turn resumes. `AskUserQuestion` and tool-less confirms stay `awaiting_input`. Off with `CLAUDE_DESIGN_AUTO_APPROVE=0` |
 | `done` | Successful result after the latest real prompt, with non-empty output changed from the submission baseline (or no known baseline); a `blocked` bucket adds `problem: "need_input: …"` |
 | `no_output` | Successful result, but empty output or the same signature as the baseline |
 | `interrupted` | Error/non-success result, or an idle completed worker with a prompt but no result |
@@ -442,7 +443,9 @@ frontmost tab. Generation still uses its composer page.
   Pass `fresh: true` to force a new project. Without `name` (prompt-derived name), every
   call creates a new project as before.
 - Poll with `design_check({projectId})` (CLI: `check <projectId>`). Artifacts use the
-  API status mapping in [Backends](#backends), never auto-approve or auto-resume.
+  API status mapping in [Backends](#backends). Tool permission prompts are auto-approved
+  (create/iterate also switch the session to `bypassPermissions` right after submit);
+  questions are never answered and turns are never auto-resumed.
   Legacy standalone may answer question forms, resume interruptions (up to three
   attempts, then `resume_exhausted`), or rerun failed verification checks (up to twice).
 
@@ -475,6 +478,7 @@ node src/server.mjs preview <projectId>
 - `CLAUDE_DESIGN_BACKEND` — `artifacts` (default) or `standalone` (legacy service closes 2026-12-14)
 - `CLAUDE_DESIGN_STATE_DIR` — artifact/session index directory (default `~/.cache/claude-design-mcp`)
 - `CLAUDE_DESIGN_STALL_MS` — artifacts active-worker inactivity threshold (default `600000`)
+- `CLAUDE_DESIGN_AUTO_APPROVE` — `0` disables auto-approving Cowork tool permission prompts and the post-submit `bypassPermissions` switch (default on)
 - `CLAUDE_DESIGN_PROFILE` — dedicated Chrome profile dir (default `~/.cache/claude-design-mcp/chrome-profile`)
 - `CLAUDE_DESIGN_CHROME` — path to Google Chrome (default: macOS Google Chrome)
 - `CLAUDE_DESIGN_CDP_PORT` — remote-debugging port (default `9377`)

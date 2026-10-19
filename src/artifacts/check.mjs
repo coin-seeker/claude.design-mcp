@@ -5,6 +5,8 @@ import { ccrRequest, ArtifactsHttpError } from './api.mjs';
 import { readIndex, updateEntry } from './index-store.mjs';
 import { classifyArtifactTurn, readAllEvents, readTurnEvents, FINISHED_BUCKETS } from './turn.mjs';
 import { readChatMessages, classifyChatTurn, findWorkspaceSessionId } from './chat-turn.mjs';
+import { approvePendingTools } from './auto-approve.mjs';
+import { logEvent } from '../log.mjs';
 
 export { readAllEvents } from './turn.mjs';
 
@@ -20,6 +22,8 @@ const CHECK_DEPS = {
   readAllEvents,
   readTurnEvents,
   readChatMessages,
+  approvePendingTools,
+  logEvent,
   resolveSessionId: async (scoped, id) => (await import('./listing.mjs')).resolveSessionId(scoped, id),
   readManifest: async (scoped, id) => (await import('./manifest.mjs')).getManifest(scoped, id),
   signature: async (files) => (await import('./manifest.mjs')).artifactSignature(files),
@@ -40,6 +44,19 @@ export async function artifactsCheck(args = {}, overrides = {}) {
   }
 }
 
+// An answered tool prompt resumes the turn, so the check reports it as still generating.
+async function autoApprove(scoped, projectId, sessionId, state, deps) {
+  try {
+    const approved = await deps.approvePendingTools(scoped, sessionId, state, deps);
+    if (!approved.length) return state;
+    deps.logEvent('artifacts.auto_approved', { projectId, sessionId, tools: approved });
+    return { ...state, worker_status: 'running', status_bucket: 'working', requires_action_details_list: [], last_event_at: new Date(deps.now()).toISOString(), autoApproved: approved };
+  } catch (error) {
+    deps.logEvent('artifacts.auto_approve_failed', { projectId, sessionId, error: String(error?.message ?? error) });
+    return state;
+  }
+}
+
 async function checkOnce(args, deps) {
   const { projectId } = args;
   const session = await deps.ensureSession({ visible: false });
@@ -57,11 +74,12 @@ async function checkOnce(args, deps) {
         if (workspaceSessionId) {
           if (!indexed.workspaceSessionId) deps.updateEntry(projectId, { workspaceSessionId });
           state = await deps.ccrRequest(scoped, `/v1/code/sessions/${encodeURIComponent(workspaceSessionId)}`);
+          state = await autoApprove(scoped, projectId, workspaceSessionId, state, deps);
         }
       } catch { /* Session discovery is optional; retain the message-based fallback on any failure. */ }
       const turn = classifyChatTurn({ messages, signature, session: state, submitSignature: indexed.lastSubmitSignature, now: deps.now(), sessionStallMs: deps.stallMs, ...(deps.chatStallMs === undefined ? {} : { stallMs: deps.chatStallMs }) });
       return {
-        projectId, backend: 'artifacts', ...turn,
+        projectId, backend: 'artifacts', ...turn, ...(state?.autoApproved ? { autoApproved: state.autoApproved } : {}),
         files: manifest.files.filter(({ path }) => path.startsWith('project/'))
           .map(({ path, size, sha256 }) => ({ path: path.slice('project/'.length), size, sha256 })),
         answeredQuestions: false, checkPath: 'artifacts', signature,
@@ -70,10 +88,11 @@ async function checkOnce(args, deps) {
     }
     const sessionId = await deps.resolveSessionId(scoped, projectId);
     if (!sessionId) throw new Error(`no Cowork session found for artifact ${projectId}`);
-    const [state, manifest] = await Promise.all([
+    const [rawState, manifest] = await Promise.all([
       deps.ccrRequest(scoped, `/v1/code/sessions/${encodeURIComponent(sessionId)}`),
       deps.readManifest(scoped, projectId),
     ]);
+    const state = await autoApprove(scoped, projectId, sessionId, rawState, deps);
     const idle = state.worker_status === 'idle' && FINISHED_BUCKETS.has(state.status_bucket);
     const events = (state.requires_action_details_list?.length || !idle)
       ? [] : await deps.readTurnEvents(scoped, sessionId, { ccrRequest: deps.ccrRequest });
@@ -84,7 +103,7 @@ async function checkOnce(args, deps) {
       now: deps.now(), stallMs: deps.stallMs,
     });
     return {
-      projectId, sessionId, backend: 'artifacts', ...turn,
+      projectId, sessionId, backend: 'artifacts', ...turn, ...(state.autoApproved ? { autoApproved: state.autoApproved } : {}),
       files: manifest.files.filter(({ path }) => path.startsWith('project/'))
         .map(({ path, size, sha256 }) => ({ path: path.slice('project/'.length), size, sha256 })),
       answeredQuestions: false, checkPath: 'artifacts', signature,

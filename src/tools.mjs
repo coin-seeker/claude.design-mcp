@@ -68,7 +68,7 @@ const ARTIFACTS_DESCRIPTIONS = {
   design_get: 'Read artifact file. Background API.',
   design_status: 'Conversation summary/last role. Background API.',
   design_history: 'Prompt turns (incl. typed in claude.ai) with cost. Background API.',
-  design_check: 'API status: generating|awaiting_input|done|no_output|interrupted|stalled. Never auto-approve/resume.',
+  design_check: 'API status: generating|awaiting_input|done|no_output|interrupted|stalled. Tool permission prompts are auto-approved (autoApproved); questions stay awaiting_input. Never auto-resume.',
   design_edit: 'Verified literal file edits via Cowork/chat turn; consumes usage.',
   design_delete: 'Delete artifact. Requires confirm:true and explicit user request. Background API.',
   design_variants: 'Async artifacts, max 3 concurrent; poll ids with design_check. Require designSystem XOR withoutDesignSystem:true. No preview.',

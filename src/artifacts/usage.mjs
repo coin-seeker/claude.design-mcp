@@ -45,10 +45,12 @@ export function utcDay(now) {
   return { day: new Date(start).toISOString().slice(0, 10), start, resetsAt: new Date(start + DAY_MS).toISOString() };
 }
 
-// Artifact tool inputs without an action are publishes (file_path/root/url); read/list are not.
+// Artifact tool inputs without an action are publishes (file_path and/or a files map); read/list are not.
 export function isPublishInput(input) {
   if (!input || typeof input !== 'object') return false;
-  return input.action === 'publish' || (input.action === undefined && typeof input.file_path === 'string');
+  if (input.action === 'publish') return true;
+  return input.action === undefined && (typeof input.file_path === 'string'
+    || (input.files !== null && typeof input.files === 'object'));
 }
 
 function blocks(event) {

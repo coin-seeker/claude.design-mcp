@@ -82,8 +82,11 @@ export async function openNewDesign(page) {
 export async function openNewDesignSystem(page) {
   await page.goto('https://claude.ai/artifacts/design', { waitUntil: 'domcontentloaded' });
   await poll(() => page.evaluate(() => {
+    // The card label is prefixed with an icon-font glyph (U+E0B8 + newline, seen 2026-10-25), so drop
+    // Private Use Area characters before the exact-label comparison.
+    const label = (element) => element.innerText.replace(/[\uE000-\uF8FF]/g, '').trim();
     const button = [...document.querySelectorAll('button')].find((element) =>
-      element.getClientRects().length && ['Design System', '디자인 시스템'].includes(element.innerText.trim()) && !element.disabled);
+      element.getClientRects().length && ['Design System', '디자인 시스템'].includes(label(element)) && !element.disabled);
     if (!button) return false;
     button.click();
     return true;

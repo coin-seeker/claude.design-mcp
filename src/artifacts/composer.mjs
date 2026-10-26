@@ -180,11 +180,16 @@ export async function applyDesignSystemArtifacts(page, requested) {
   }
 }
 
-async function confirmSelection(page) {
+// Accounts that never dismissed it get "중간 노력 수준을 권장합니다" after picking Extra/Max (measured on
+// sub 2026-10-27): a test-id-less dialog whose "<effort> 사용" button applies the pick and "중간 사용" reverts it.
+const DIALOG_BUTTONS = '[role=dialog] button, [role=alertdialog] button';
+
+async function confirmSelection(page, confirmText) {
   // A dialog may mount after the radio click; bound this optional observation to 2 seconds.
   const deadline = Date.now() + 2_000;
   do {
     if (await domClick(page, { selector: '[data-testid=confirm-dialog-confirm]' })) return;
+    if (confirmText && await domClick(page, { selector: DIALOG_BUTTONS, text: confirmText })) return;
     await delay(500);
   } while (Date.now() < deadline);
 }
@@ -238,7 +243,8 @@ export async function applyEffortArtifacts(page, effort) {
     if (!selected) throw new Error(`Effort "${effort}" not available. Available efforts: ${rows.map((row) => row.label).join(', ')}`);
     if (!rows[selected.index].checked) {
       await clickRequired(page, { selector: EFFORT_RADIOS, index: selected.index });
-      await confirmSelection(page);
+      const word = rows[selected.index].label.trim().split(/\s+/)[0];
+      await confirmSelection(page, `^\\s*(${word} 사용|Use ${word})\\s*$`);
     }
     await setMenuOpen(page, MODEL_TRIGGER, false);
     await poll(async () => {

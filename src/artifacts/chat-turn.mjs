@@ -1,5 +1,5 @@
 import { designApiRequest } from './api.mjs';
-import { EMPTY_SIGNATURE, FINISHED_BUCKETS, projectRequiredActions } from './turn.mjs';
+import { EMPTY_SIGNATURE, FINISHED_BUCKETS, projectRequiredActions, sessionStallMs as activeStallMs } from './turn.mjs';
 
 export async function findWorkspaceSessionId(scoped, chatId, deps = {}) {
   const request = deps.designApiRequest ?? designApiRequest;
@@ -74,7 +74,7 @@ export function classifyChatTurn({ messages, signature, submitSignature, session
     // from the newer of that event and the current prompt.
     const prompt = ordered.find((message) => message.sender === 'human');
     const reference = Math.max(Date.parse(session.last_event_at) || 0, Date.parse(prompt?.created_at) || 0);
-    const stalled = now - reference > sessionStallMs;
+    const stalled = now - reference > activeStallMs(session, sessionStallMs);
     return { ...base, status: stalled ? 'stalled' : 'generating' };
   }
   const human = ordered.find((message) => message.sender === 'human');

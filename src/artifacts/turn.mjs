@@ -72,6 +72,23 @@ function turnCost(ordered, prompt, total) {
   return Math.max(0, total - (before ? before.payload.total_cost_usd : 0));
 }
 
+// A worker that claude.ai itself reports as connected and working emits no session event while it thinks:
+// an xhigh turn sat 15m31s between a Bash result and its next tool call (measured 2026-10-27,
+// cse_01TdG1MTxzTqQ3gCjQjUd89R, "building 5 sheet design variants in one HTML file"), and the 10-minute
+// silence rule called that live turn stalled. Such a session only stalls after this much longer silence;
+// one the server no longer reports as connected and working keeps the short threshold.
+const ACTIVE_STALL_MS = () => Number(process.env.CLAUDE_DESIGN_ACTIVE_STALL_MS || 1_800_000);
+
+export function isActivelyWorking(session) {
+  return session?.worker_status === 'running' && session.status_bucket === 'working'
+    && session.connection_status === 'connected';
+}
+
+/** Silence after which a running session counts as stalled. */
+export function sessionStallMs(session, stallMs) {
+  return isActivelyWorking(session) ? Math.max(stallMs, ACTIVE_STALL_MS()) : stallMs;
+}
+
 // This domain snapshot preserves the approved classifier's public input contract.
 export function classifyArtifactTurn({ session, events, signature, submitSignature, now = Date.now(), stallMs = Number(process.env.CLAUDE_DESIGN_STALL_MS || 600_000) }) {
   const ordered = newestFirst(events);
@@ -91,7 +108,7 @@ export function classifyArtifactTurn({ session, events, signature, submitSignatu
   // A running worker owns the turn: session init handshakes emit zero-turn `result` events right after
   // the prompt (measured 2026-10-09), so results are only trusted once the worker is idle again.
   if (!idle) {
-    const stalled = now - Date.parse(session.last_event_at) > stallMs;
+    const stalled = now - Date.parse(session.last_event_at) > sessionStallMs(session, stallMs);
     return { ...base, status: stalled ? 'stalled' : 'generating' };
   }
   const result = prompt && ordered.find((event) => event.payload.type === 'result'

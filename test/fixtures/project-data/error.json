@@ -1,0 +1,16 @@
+{
+  "chats": {
+    "captured": {
+      "messages": [
+        {
+          "role": "assistant",
+          "contentBlocks": [
+            {
+              "type": "error"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

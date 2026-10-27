@@ -1,0 +1,662 @@
+{
+ "data": [
+  {
+   "sequence_num": "72",
+   "payload": {
+    "type": "control_request",
+    "request": {
+     "subtype": "mcp_set_servers"
+    }
+   }
+  },
+  {
+   "sequence_num": "71",
+   "payload": {
+    "type": "control_request",
+    "request": {
+     "subtype": "mcp_set_servers"
+    }
+   }
+  },
+  {
+   "sequence_num": "70",
+   "payload": {
+    "type": "control_response"
+   }
+  },
+  {
+   "sequence_num": "69",
+   "payload": {
+    "type": "control_request",
+    "request": {
+     "subtype": "mcp_set_servers"
+    }
+   }
+  },
+  {
+   "sequence_num": "68",
+   "payload": {
+    "type": "control_response"
+   }
+  },
+  {
+   "sequence_num": "67",
+   "payload": {
+    "type": "control_request",
+    "request": {
+     "subtype": "mcp_set_servers"
+    }
+   }
+  },
+  {
+   "sequence_num": "66",
+   "payload": {
+    "type": "control_response"
+   }
+  },
+  {
+   "sequence_num": "65",
+   "payload": {
+    "type": "control_request",
+    "request": {
+     "subtype": "mcp_set_servers"
+    }
+   }
+  },
+  {
+   "sequence_num": "64",
+   "payload": {
+    "type": "control_response"
+   }
+  },
+  {
+   "sequence_num": "63",
+   "payload": {
+    "type": "control_request",
+    "request": {
+     "subtype": "mcp_set_servers"
+    }
+   }
+  },
+  {
+   "sequence_num": "62",
+   "payload": {
+    "type": "control_response"
+   }
+  },
+  {
+   "sequence_num": "61",
+   "payload": {
+    "type": "control_request",
+    "request": {
+     "subtype": "mcp_set_servers"
+    }
+   }
+  },
+  {
+   "sequence_num": "60",
+   "payload": {
+    "type": "control_response"
+   }
+  },
+  {
+   "sequence_num": "59",
+   "payload": {
+    "type": "control_request",
+    "request": {
+     "subtype": "mcp_set_servers"
+    }
+   }
+  },
+  {
+   "sequence_num": "58",
+   "payload": {
+    "type": "result",
+    "subtype": "success",
+    "is_error": false,
+    "num_turns": 7,
+    "total_cost_usd": 0.48612279999999997
+   }
+  },
+  {
+   "sequence_num": "57",
+   "payload": {
+    "type": "system",
+    "subtype": "hook_response"
+   }
+  },
+  {
+   "sequence_num": "56",
+   "payload": {
+    "type": "system",
+    "subtype": "hook_started"
+   }
+  },
+  {
+   "sequence_num": "55",
+   "payload": {
+    "type": "assistant",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "The test card is on your canvas now. It'"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "sequence_num": "54",
+   "payload": {
+    "type": "system",
+    "subtype": "status"
+   }
+  },
+  {
+   "sequence_num": "53",
+   "payload": {
+    "type": "user",
+    "message": {
+     "role": "user",
+     "content": [
+      {
+       "type": "tool_result"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "sequence_num": "52",
+   "payload": {
+    "type": "system",
+    "subtype": "session_metadata"
+   }
+  },
+  {
+   "sequence_num": "51",
+   "payload": {
+    "type": "assistant",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Artifact"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "sequence_num": "50",
+   "payload": {
+    "type": "system",
+    "subtype": "status"
+   }
+  },
+  {
+   "sequence_num": "49",
+   "payload": {
+    "type": "user",
+    "message": {
+     "role": "user",
+     "content": [
+      {
+       "type": "tool_result"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "sequence_num": "48",
+   "payload": {
+    "type": "assistant",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Write"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "sequence_num": "47",
+   "payload": {
+    "type": "user",
+    "message": {
+     "role": "user",
+     "content": [
+      {
+       "type": "tool_result"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "sequence_num": "46",
+   "payload": {
+    "type": "assistant",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Write"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "sequence_num": "45",
+   "payload": {
+    "type": "assistant",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "thinking"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "sequence_num": "44",
+   "payload": {
+    "type": "system",
+    "subtype": "status"
+   }
+  },
+  {
+   "sequence_num": "43",
+   "payload": {
+    "type": "user",
+    "message": {
+     "role": "user",
+     "content": [
+      {
+       "type": "tool_result"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "sequence_num": "42",
+   "payload": {
+    "type": "assistant",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Artifact"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "sequence_num": "41",
+   "payload": {
+    "type": "assistant",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "thinking"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "sequence_num": "40",
+   "payload": {
+    "type": "system",
+    "subtype": "status"
+   }
+  },
+  {
+   "sequence_num": "39",
+   "payload": {
+    "type": "user",
+    "message": {
+     "role": "user",
+     "content": [
+      {
+       "type": "tool_result"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "sequence_num": "38",
+   "payload": {
+    "type": "user",
+    "message": {
+     "role": "user",
+     "content": [
+      {
+       "type": "tool_result"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "sequence_num": "37",
+   "payload": {
+    "type": "assistant",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Artifact"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "sequence_num": "36",
+   "payload": {
+    "type": "assistant",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Artifact"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "sequence_num": "35",
+   "payload": {
+    "type": "assistant",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "thinking"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "sequence_num": "34",
+   "payload": {
+    "type": "rate_limit_event"
+   }
+  },
+  {
+   "sequence_num": "33",
+   "payload": {
+    "type": "system",
+    "subtype": "status"
+   }
+  },
+  {
+   "sequence_num": "32",
+   "payload": {
+    "type": "system",
+    "subtype": "init"
+   }
+  },
+  {
+   "sequence_num": "31",
+   "payload": {
+    "type": "result",
+    "subtype": "success",
+    "is_error": false,
+    "num_turns": 0,
+    "total_cost_usd": 0
+   }
+  },
+  {
+   "sequence_num": "30",
+   "payload": {
+    "type": "system",
+    "subtype": "init"
+   }
+  },
+  {
+   "sequence_num": "29",
+   "payload": {
+    "type": "result",
+    "subtype": "success",
+    "is_error": false,
+    "num_turns": 0,
+    "total_cost_usd": 0
+   }
+  },
+  {
+   "sequence_num": "28",
+   "payload": {
+    "type": "system",
+    "subtype": "init"
+   }
+  },
+  {
+   "sequence_num": "27",
+   "payload": {
+    "type": "control_response"
+   }
+  },
+  {
+   "sequence_num": "26",
+   "payload": {
+    "type": "control_response"
+   }
+  },
+  {
+   "sequence_num": "25",
+   "payload": {
+    "type": "control_response"
+   }
+  },
+  {
+   "sequence_num": "24",
+   "payload": {
+    "type": "user",
+    "message": {
+     "role": "user",
+     "content": "Tiny connectivity test — keep it minimal"
+    }
+   }
+  },
+  {
+   "sequence_num": "23",
+   "payload": {
+    "type": "user",
+    "isSynthetic": true,
+    "message": {
+     "role": "user",
+     "content": "<artifact-view-context artifact=\"07bc3b4"
+    }
+   }
+  },
+  {
+   "sequence_num": "22",
+   "payload": {
+    "type": "user",
+    "isSynthetic": true,
+    "message": {
+     "role": "user",
+     "content": "<system-reminder>The user wants what you"
+    }
+   }
+  },
+  {
+   "sequence_num": "21",
+   "payload": {
+    "type": "user",
+    "isSynthetic": true,
+    "message": {
+     "role": "user",
+     "content": "<system-reminder>The user just created a"
+    }
+   }
+  },
+  {
+   "sequence_num": "20",
+   "payload": {
+    "type": "user",
+    "isSynthetic": true,
+    "message": {
+     "role": "user",
+     "content": "<system-reminder>The user's timezone is "
+    }
+   }
+  },
+  {
+   "sequence_num": "19",
+   "payload": {
+    "type": "control_request",
+    "request": {
+     "subtype": "initialize"
+    }
+   }
+  },
+  {
+   "sequence_num": "18",
+   "payload": {
+    "type": "control_request",
+    "request": {
+     "subtype": "set_max_thinking_tokens"
+    }
+   }
+  },
+  {
+   "sequence_num": "17",
+   "payload": {
+    "type": "control_request",
+    "request": {
+     "subtype": "apply_flag_settings"
+    }
+   }
+  },
+  {
+   "sequence_num": "16",
+   "payload": {
+    "type": "control_response"
+   }
+  },
+  {
+   "sequence_num": "15",
+   "payload": {
+    "type": "control_request",
+    "request": {
+     "subtype": "mcp_set_servers"
+    }
+   }
+  },
+  {
+   "sequence_num": "14",
+   "payload": {
+    "type": "control_response"
+   }
+  },
+  {
+   "sequence_num": "13",
+   "payload": {
+    "type": "control_request",
+    "request": {
+     "subtype": "mcp_set_servers"
+    }
+   }
+  },
+  {
+   "sequence_num": "12",
+   "payload": {
+    "type": "control_response"
+   }
+  },
+  {
+   "sequence_num": "11",
+   "payload": {
+    "type": "control_request",
+    "request": {
+     "subtype": "mcp_set_servers"
+    }
+   }
+  },
+  {
+   "sequence_num": "10",
+   "payload": {
+    "type": "autocompact_state"
+   }
+  },
+  {
+   "sequence_num": "9",
+   "payload": {
+    "type": "active_goal"
+   }
+  },
+  {
+   "sequence_num": "8",
+   "payload": {
+    "type": "system",
+    "subtype": "turn_handoff_available"
+   }
+  },
+  {
+   "sequence_num": "7",
+   "payload": {
+    "type": "env_manager_log"
+   }
+  },
+  {
+   "sequence_num": "6",
+   "payload": {
+    "type": "env_manager_log"
+   }
+  },
+  {
+   "sequence_num": "5",
+   "payload": {
+    "type": "env_manager_log"
+   }
+  },
+  {
+   "sequence_num": "4",
+   "payload": {
+    "type": "env_manager_log"
+   }
+  },
+  {
+   "sequence_num": "3",
+   "payload": {
+    "type": "env_manager_log"
+   }
+  },
+  {
+   "sequence_num": "2",
+   "payload": {
+    "type": "env_manager_log"
+   }
+  },
+  {
+   "sequence_num": "1",
+   "payload": {
+    "type": "env_manager_log"
+   }
+  }
+ ],
+ "resume_cursor": "redacted"
+}

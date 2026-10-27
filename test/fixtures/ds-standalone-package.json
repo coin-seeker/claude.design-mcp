@@ -1,0 +1,78 @@
+{
+ "title": "opencode-dashboard Design System",
+ "artifactId": "db283bb3-2e60-4a49-b8e0-993400a3d944",
+ "files": [
+  {
+   "path": "components/buttons.html",
+   "sha256": "33309258785ae0479515728a918d11c9ad20dae005a67a2bfc26f73c82dadc9a"
+  },
+  {
+   "path": "components/cards.html",
+   "sha256": "a784dcaab654376bdd6c80c014d5bc427df2fe44ca89b940e6ecdafac23de213"
+  },
+  {
+   "path": "components/dialog.html",
+   "sha256": "b175407b6015019c1610a6d886146be3606a69092281fd78fedaffc2f539f12e"
+  },
+  {
+   "path": "components/forms.html",
+   "sha256": "8aa36c2110022454a239f87cbcc853a7484949c94bb525c63a1e67d051b0df86"
+  },
+  {
+   "path": "components/table.html",
+   "sha256": "cd4d7c5cb5714fa7b4f9bf451d075987aab82cff7ebedeed6569708523be2895"
+  },
+  {
+   "path": "foundations/color.html",
+   "sha256": "9eb70cac7f7c31870961aaa0a1eabb8743fa4dd1fc33a8bfed859573bc9696e1"
+  },
+  {
+   "path": "foundations/layout.html",
+   "sha256": "a6b921afa4e58a041fdca04619eb3a59e70a40e0683857b8e8bb7f0ff545e344"
+  },
+  {
+   "path": "foundations/type.html",
+   "sha256": "30f22a1f56b40f61d5d06c2244dc2b58148222e745d519a7b4e83e3a7a746f53"
+  },
+  {
+   "path": "guidelines/design-doc.md",
+   "sha256": "25612191f454b75e9a5df2e0a65dc141f90c0f5d24c263a33b324fd583310ca9"
+  },
+  {
+   "path": "manifest.json",
+   "sha256": "2f56f1943f6ee552cad37c65b9f1c385fb342c6bc5a25f802e8d0f7354766015"
+  },
+  {
+   "path": "package.json",
+   "sha256": "978ef14e8fe63c42363fe525297c17fe10d85082245e36f14279a997b476fb07"
+  },
+  {
+   "path": "readme.md",
+   "sha256": "6b46f927d8ba1a774625f8e84b294a8cf69d923336ecc505700297d1b599d650"
+  },
+  {
+   "path": "styles.css",
+   "sha256": "04e6ec572cafe5f37b248707d9faae0c43e1c32df29894d7a3cf63ead5d79c58"
+  },
+  {
+   "path": "templates/starter/index.html",
+   "sha256": "b760d5da14017a3982e4fbda1358d8abb4d9abdcb23dd9c3ed8cb5626d2027c7"
+  },
+  {
+   "path": "theme.html",
+   "sha256": "f4e7fea348e45c4a208ab64219243bb4fbedb67b67cc74da1f7a2d5d99891267"
+  },
+  {
+   "path": "theme.json",
+   "sha256": "8f05ea768f709daef1411c5912131c587fb06d00f280b6b38e72adef678e9f00"
+  },
+  {
+   "path": "thumbnail.html",
+   "sha256": "ab5b99c78dd3b0555d7a005913725ac38cf7f61cf8bdad845b7c6066aaf84d8d"
+  },
+  {
+   "path": "tokens/tokens.json",
+   "sha256": "2dcfbc3afe7fe3bc413d5f556aab5a604ee1924c96b86ac25243fc074ba9b332"
+  }
+ ]
+}

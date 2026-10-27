@@ -1,0 +1,10 @@
+{
+ "id": "cse_fixture",
+ "status": "active",
+ "status_bucket": "completed",
+ "worker_status": "idle",
+ "connection_status": "disconnected",
+ "requires_action_details_list": [],
+ "title": "fixture",
+ "last_event_at": "2026-10-09T14:04:58.054785Z"
+}

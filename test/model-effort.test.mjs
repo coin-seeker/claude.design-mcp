@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { applyEffortToPage, matchEffortOption, normalizeEffort, parseModelRequest, resolveEffort } from '../src/model.mjs';
+
+const LABELS = ['Low', 'MediumRecommended', 'High', 'Extra', 'Max'];
+
+test('Given the API-style xhigh, when matching the composer labels, then it selects Extra', () => {
+  assert.deepEqual(matchEffortOption(LABELS, 'xhigh'), { index: 3, effort: 'extra' });
+  assert.deepEqual(matchEffortOption(LABELS, 'Extra-High'), { index: 3, effort: 'extra' });
+});
+
+test('Given a label glued to its badge, when matching medium, then the badge is ignored', () => {
+  assert.deepEqual(matchEffortOption(LABELS, 'medium'), { index: 1, effort: 'medium' });
+});
+
+test('Given an effort the composer does not offer, when matching, then there is no match', () => {
+  assert.equal(matchEffortOption(LABELS, 'turbo'), null);
+  assert.equal(normalizeEffort('maximum'), 'max');
+});
+
+test('Given no explicit effort, when resolving for any family, then it defaults to extra', () => {
+  assert.equal(resolveEffort(parseModelRequest('opus-5.5'), undefined), 'extra');
+  assert.equal(resolveEffort(parseModelRequest('sonnet'), undefined), 'extra');
+  assert.equal(resolveEffort(parseModelRequest('opus'), 'extra'), 'extra');
+});
+
+function pageWithoutModelButton() {
+  const locator = { first: () => locator, waitFor: async () => { throw new Error('no composer'); } };
+  return { locator: () => locator, keyboard: { press: async () => {} } };
+}
+
+test('Given the effort menu is missing, when effort is required, then the error propagates', async () => {
+  await assert.rejects(applyEffortToPage(pageWithoutModelButton(), 'extra', { required: true }), /no composer/);
+  assert.equal(await applyEffortToPage(pageWithoutModelButton(), 'extra'), 'unavailable');
+});

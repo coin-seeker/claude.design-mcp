@@ -1,0 +1,26 @@
+Sync the attached materialized design-system package. This is unattended: do not ask questions or request confirmation; complete the sync now.
+Unzip the attachment in your working folder. Follow this Design System artifact's SKILL.md and format.md.
+Follow Creating to create this design system.
+Publish EACH file listed below byte-for-byte to its project/ target using the Artifact tool with root and files mapping. Never retype file contents and never use base64.
+- "components/buttons.html" -> "project/components/buttons.html"
+- "components/cards.html" -> "project/components/cards.html"
+- "components/dialog.html" -> "project/components/dialog.html"
+- "components/forms.html" -> "project/components/forms.html"
+- "components/table.html" -> "project/components/table.html"
+- "foundations/color.html" -> "project/foundations/color.html"
+- "foundations/layout.html" -> "project/foundations/layout.html"
+- "foundations/type.html" -> "project/foundations/type.html"
+- "guidelines/design-doc.md" -> "project/guidelines/design-doc.md"
+- "manifest.json" -> "project/docs/manifest.json"
+- "styles.css" -> "project/styles.css"
+- "templates/starter/index.html" -> "project/templates/starter/index.html"
+- "theme.html" -> "project/theme.html"
+- "theme.json" -> "project/theme.json"
+- "thumbnail.html" -> "project/thumbnail.html"
+- "tokens/tokens.json" -> "project/tokens/tokens.json"
+Write project/README.md from readme.md (or README.md), preserving the brand book and the author's words.
+Write project/tokens.json in the required list shape, converting tokens/tokens.json according to format.md (color.tokens must be a non-empty array when the source has colors).
+Keep all other existing files. Do not write page-generated manifest.json, tokens.css, or api/ files; do not publish dot-files or toolchain files.
+If the existing project/design-system.json has editing or source keys, this is Finish the migration: follow that SKILL.md clean-up and remove both keys in the final index call.
+Write project/design-system.json LAST with title exactly "opencode-dashboard Design System" and lastChange.via = "opencode-dashboard sync".
+Publish the finished artifact and reply with one line when done.

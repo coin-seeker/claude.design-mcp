@@ -1,0 +1,373 @@
+{
+  "chats": {
+    "captured": {
+      "messages": [
+        {
+          "role": "assistant",
+          "contentBlocks": [
+            {
+              "type": "tool_call",
+              "toolCall": {
+                "name": "list_files"
+              }
+            },
+            {
+              "type": "thinking",
+              "text": ""
+            },
+            {
+              "type": "tool_call",
+              "toolCall": {
+                "name": "read_file"
+              }
+            },
+            {
+              "type": "tool_call",
+              "toolCall": {
+                "name": "read_file"
+              }
+            },
+            {
+              "type": "tool_call",
+              "toolCall": {
+                "name": "read_file"
+              }
+            },
+            {
+              "type": "tool_call",
+              "toolCall": {
+                "name": "write_file"
+              }
+            },
+            {
+              "type": "thinking",
+              "text": ""
+            },
+            {
+              "type": "tool_call",
+              "toolCall": {
+                "name": "write_file"
+              }
+            },
+            {
+              "type": "thinking",
+              "text": ""
+            },
+            {
+              "type": "tool_call",
+              "toolCall": {
+                "name": "write_file"
+              }
+            },
+            {
+              "type": "tool_call",
+              "toolCall": {
+                "name": "write_file"
+              }
+            },
+            {
+              "type": "tool_call",
+              "toolCall": {
+                "name": "show_html"
+              }
+            },
+            {
+              "type": "thinking",
+              "text": ""
+            },
+            {
+              "type": "tool_call",
+              "toolCall": {
+                "name": "show_html"
+              }
+            },
+            {
+              "type": "thinking",
+              "text": ""
+            },
+            {
+              "type": "tool_call",
+              "toolCall": {
+                "name": "write_file"
+              }
+            },
+            {
+              "type": "tool_call",
+              "toolCall": {
+                "name": "show_html"
+              }
+            },
+            {
+              "type": "thinking",
+              "text": ""
+            },
+            {
+              "type": "tool_call",
+              "toolCall": {
+                "name": "save_screenshot"
+              }
+            },
+            {
+              "type": "tool_call",
+              "toolCall": {
+                "name": "str_replace_edit"
+              }
+            },
+            {
+              "type": "tool_call",
+              "toolCall": {
+                "name": "str_replace_edit"
+              }
+            },
+            {
+              "type": "thinking",
+              "text": ""
+            },
+            {
+              "type": "tool_call",
+              "toolCall": {
+                "name": "save_screenshot"
+              }
+            },
+            {
+              "type": "thinking",
+              "text": ""
+            },
+            {
+              "type": "tool_call",
+              "toolCall": {
+                "name": "write_file"
+              }
+            },
+            {
+              "type": "thinking",
+              "text": ""
+            },
+            {
+              "type": "tool_call",
+              "toolCall": {
+                "name": "str_replace_edit"
+              }
+            },
+            {
+              "type": "tool_call",
+              "toolCall": {
+                "name": "str_replace_edit"
+              }
+            },
+            {
+              "type": "thinking",
+              "text": ""
+            },
+            {
+              "type": "tool_call",
+              "toolCall": {
+                "name": "write_file"
+              }
+            },
+            {
+              "type": "thinking",
+              "text": ""
+            },
+            {
+              "type": "tool_call",
+              "toolCall": {
+                "name": "write_file"
+              }
+            },
+            {
+              "type": "thinking",
+              "text": ""
+            },
+            {
+              "type": "tool_call",
+              "toolCall": {
+                "name": "str_replace_edit"
+              }
+            },
+            {
+              "type": "tool_call",
+              "toolCall": {
+                "name": "write_file"
+              }
+            },
+            {
+              "type": "thinking",
+              "text": ""
+            },
+            {
+              "type": "tool_call",
+              "toolCall": {
+                "name": "write_file"
+              }
+            },
+            {
+              "type": "thinking",
+              "text": ""
+            },
+            {
+              "type": "tool_call",
+              "toolCall": {
+                "name": "run_script"
+              }
+            },
+            {
+              "type": "tool_call",
+              "toolCall": {
+                "name": "show_html"
+              }
+            },
+            {
+              "type": "thinking",
+              "text": ""
+            },
+            {
+              "type": "tool_call",
+              "toolCall": {
+                "name": "save_screenshot"
+              }
+            },
+            {
+              "type": "thinking",
+              "text": ""
+            },
+            {
+              "type": "tool_call",
+              "toolCall": {
+                "name": "run_script"
+              }
+            },
+            {
+              "type": "tool_call",
+              "toolCall": {
+                "name": "save_screenshot"
+              }
+            },
+            {
+              "type": "thinking",
+              "text": ""
+            },
+            {
+              "type": "tool_call",
+              "toolCall": {
+                "name": "view_image"
+              }
+            },
+            {
+              "type": "thinking",
+              "text": ""
+            },
+            {
+              "type": "tool_call",
+              "toolCall": {
+                "name": "run_script"
+              }
+            },
+            {
+              "type": "thinking",
+              "text": ""
+            },
+            {
+              "type": "tool_call",
+              "toolCall": {
+                "name": "write_file"
+              }
+            },
+            {
+              "type": "tool_call",
+              "toolCall": {
+                "name": "run_script"
+              }
+            },
+            {
+              "type": "tool_call",
+              "toolCall": {
+                "name": "str_replace_edit"
+              }
+            },
+            {
+              "type": "tool_call",
+              "toolCall": {
+                "name": "show_html"
+              }
+            },
+            {
+              "type": "thinking",
+              "text": ""
+            },
+            {
+              "type": "tool_call",
+              "toolCall": {
+                "name": "save_screenshot"
+              }
+            },
+            {
+              "type": "tool_call",
+              "toolCall": {
+                "name": "str_replace_edit"
+              }
+            },
+            {
+              "type": "tool_call",
+              "toolCall": {
+                "name": "show_html"
+              }
+            },
+            {
+              "type": "thinking",
+              "text": ""
+            },
+            {
+              "type": "tool_call",
+              "toolCall": {
+                "name": "save_screenshot"
+              }
+            },
+            {
+              "type": "tool_call",
+              "toolCall": {
+                "name": "run_script"
+              }
+            },
+            {
+              "type": "thinking",
+              "text": ""
+            },
+            {
+              "type": "tool_call",
+              "toolCall": {
+                "name": "show_html"
+              }
+            },
+            {
+              "type": "tool_call",
+              "toolCall": {
+                "name": "show_html"
+              }
+            },
+            {
+              "type": "thinking",
+              "text": ""
+            },
+            {
+              "type": "text",
+              "text": "Boards render. Cleaning up temp files and handing off."
+            },
+            {
+              "type": "tool_call",
+              "toolCall": {
+                "name": "delete_file"
+              }
+            },
+            {
+              "type": "tool_call",
+              "toolCall": {
+                "name": "ready_for_verification"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

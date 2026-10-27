@@ -6,6 +6,7 @@ import { resolveAccountFor } from './account-routing.mjs';
 import { listAccounts, withAccount } from './accounts.mjs';
 import { idleCloseMs, startIdleClose } from './idle-close.mjs';
 import { closeIdleChrome } from './session.mjs';
+import { realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 function send(message) {
@@ -132,7 +133,8 @@ async function runCli(argv) {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// realpath: a symlinked launch path (e.g. the old ~/workspace/claude.design-mcp) must still start the server.
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   if (process.argv.slice(2).length) runCli(process.argv.slice(2));
   else runMcp();
 }

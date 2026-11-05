@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { artifactsSystemSync } from '../src/artifacts/ds-sync.mjs';
-import { openNewDesignSystem, openDesignSystemChat, attachFile } from '../src/artifacts/composer.mjs';
+import { openNewDesign, openNewDesignSystem, openDesignSystemChat, attachFile } from '../src/artifacts/composer.mjs';
 
 const ID = '6837677f-340d-46ef-adb0-365073b3e0ff';
 const SESSION = 'cse_test';
@@ -181,6 +181,33 @@ test('Given a DS picker and a padded DS card, when creating, then only the exact
   const result = await openNewDesignSystem(f.page);
   assert.deepEqual(result, { surface: 'cowork', sessionId: SESSION, chatId: null, projectId: ID });
   assert.equal(pickerClicks, 0);
+});
+
+test('Given the 2026-11 home with Slides/Design/Design System cards, when creating a design, then only the Design card is clicked', async () => {
+  const clicked = [];
+  const f = domPage([]);
+  const visible = { getClientRects: () => [1], disabled: false, getAttribute: () => null };
+  // Cards render an icon glyph and a newline before the label and carry no aria-label (measured 2026-11-05).
+  const cards = ['\n슬라이드', '\n디자인', '\n디자인 시스템'].map((innerText) => ({ ...visible, innerText, click: () => {
+    clicked.push(innerText.trim());
+    if (innerText.trim() === '디자인') f.navigate();
+  } }));
+  f.page = domPage(cards).page;
+  const originalGoto = f.page.goto;
+  cards[1].click = () => { clicked.push('디자인'); return originalGoto(`https://claude.ai/cowork/${SESSION}?artifact=${ID}`); };
+  const result = await openNewDesign(f.page);
+  assert.deepEqual(result, { surface: 'cowork', sessionId: SESSION, chatId: null, projectId: ID });
+  assert.deepEqual(clicked, ['디자인']);
+});
+
+test('Given the older home with an aria-labelled New Design button, when creating a design, then that button still works', async () => {
+  const f = domPage([]);
+  const button = { getClientRects: () => [1], disabled: false, innerText: '', getAttribute: (name) => (name === 'aria-label' ? 'Design, New' : null) };
+  f.page = domPage([button]).page;
+  const originalGoto = f.page.goto;
+  button.click = () => originalGoto(`https://claude.ai/cowork/${SESSION}?artifact=${ID}`);
+  const result = await openNewDesign(f.page);
+  assert.equal(result.projectId, ID);
 });
 
 test('Given an existing DS chat control, when opening chat, then its Cowork URL is resolved', async () => {

@@ -72,25 +72,32 @@ export async function waitForInput(page) {
   await poll(() => page.evaluate(() => !!document.querySelector('[data-testid=chat-input]')), 'Design composer input unavailable');
 }
 
+// Home "new artifact" cards (Slides / Design / Design System) carry no aria-label; their label is
+// prefixed with an icon-font glyph and a newline (U+E0B8, seen 2026-10-25), so Private Use Area
+// characters are dropped before an exact-label comparison. `ariaLabels` keeps older home layouts working.
+function clickHomeCard(page, labels, ariaLabels = []) {
+  return page.evaluate(({ labels, ariaLabels }) => {
+    const label = (element) => String(element.innerText ?? '').replace(/[\uE000-\uF8FF]/g, '').trim();
+    const usable = (element) => element.getClientRects().length && !element.disabled;
+    const buttons = [...document.querySelectorAll('button')].filter(usable);
+    const button = buttons.find((element) => labels.includes(label(element)))
+      ?? buttons.find((element) => ariaLabels.includes(element.getAttribute('aria-label')));
+    if (!button) return false;
+    button.click();
+    return true;
+  }, { labels, ariaLabels });
+}
+
 export async function openNewDesign(page) {
   await page.goto(homeUrl(), { waitUntil: 'domcontentloaded' });
-  // The home page follows the account/browser locale: "Design, New" (en) or "디자인, 신규" (ko, seen 2026-10-15).
-  await clickRequired(page, { selector: 'button[aria-label="Design, New"], button[aria-label="디자인, 신규"]' });
+  // 2026-11-05 home: a "Design"/"디자인" card. Before that: "Design, New" (en) / "디자인, 신규" (ko) aria-labels.
+  await poll(() => clickHomeCard(page, ['Design', '디자인'], ['Design, New', '디자인, 신규']), 'New Design card unavailable');
   return poll(() => parseDesignLocation(page.url()), 'New Design artifact URL unavailable');
 }
 
 export async function openNewDesignSystem(page) {
   await page.goto('https://claude.ai/artifacts/design', { waitUntil: 'domcontentloaded' });
-  await poll(() => page.evaluate(() => {
-    // The card label is prefixed with an icon-font glyph (U+E0B8 + newline, seen 2026-10-25), so drop
-    // Private Use Area characters before the exact-label comparison.
-    const label = (element) => element.innerText.replace(/[\uE000-\uF8FF]/g, '').trim();
-    const button = [...document.querySelectorAll('button')].find((element) =>
-      element.getClientRects().length && ['Design System', '디자인 시스템'].includes(label(element)) && !element.disabled);
-    if (!button) return false;
-    button.click();
-    return true;
-  }), 'New Design System card unavailable');
+  await poll(() => clickHomeCard(page, ['Design System', '디자인 시스템']), 'New Design System card unavailable');
   return poll(() => parseDesignLocation(page.url()), 'New Design System URL unavailable');
 }
 

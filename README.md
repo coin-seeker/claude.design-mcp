@@ -59,6 +59,8 @@ The migration progressed in these releases:
 - **0.19.0:** create/iterate prompts end with a note asking Claude to batch Artifact publishes
   into one call (`CLAUDE_DESIGN_BATCH_PUBLISH=0` opts out), and `design_usage` reports today's
   publish count per account against the 200/day limit (UTC-midnight reset).
+- **0.20.0:** every generation path (create, iterate, variants, edit, design-system sync)
+  defaults to **Fable 5.2 / extra**; the composer menu no longer offers Fable 5.1.
 
 ## Using it from OpenCode (claude-design skill)
 
@@ -84,7 +86,7 @@ Typical skill-driven flow:
 
 Use a non-main `account` (`sub` or an added one) only when explicitly requested; omit it otherwise. Subsequent
 project-id calls inherit the indexed account, while name-based calls need an explicit
-account for non-main accounts. Defaults are **Opus 5.5 / extra**. Generation consumes usage;
+account for non-main accounts. Defaults are **Fable 5.2 / extra**. Generation consumes usage;
 `design_edit` also runs a turn rather than a free file-write RPC, and sync consumes
 a turn unless its precheck skips (a corrective sync turn consumes more usage).
 
@@ -404,8 +406,8 @@ frontmost tab. Generation still uses its composer page.
 - `design_create`, `design_iterate`, and `design_variants` accept an optional `model`.
   Use a family (`opus`, `sonnet`, `haiku`, or `fable`) to select that family's newest
   version from the live composer menu. Pin a version with forms such as
-  `opus-5.5`, `opus-5`, `opus 5.0`, `claude-opus-5-5`, or
-  `anthropic/claude-opus-5-5`. Without `model` the server defaults to `opus-5.5`.
+  `fable-5.2`, `opus-5.5`, `opus-5`, `opus 5.0`, `claude-opus-5-5`, or
+  `anthropic/claude-opus-5-5`. Without `model` the server defaults to `fable-5.2`.
   New family versions become available automatically when
   they appear in the site menu. If a requested version is unavailable, the error lists
   the live menu options. For CLI `create` and `iterate`, pass the same value to `--model`.
@@ -543,7 +545,7 @@ It does not modify the package directory or write a pin automatically.
   `project/README.md`, checks the index title, rejects leftover migration keys, and requires a
   non-empty `color.tokens` array when source colors exist. One mismatch triggers **at most one**
   corrective turn in the same session. A non-`done` turn or persistent mismatch is `ok: false`.
-- Defaults: **Opus 5.5 / extra / 900000 ms per turn**. Model and effort are explicitly applied
+- Defaults: **Fable 5.2 / extra / 900000 ms per turn**. Model and effort are explicitly applied
   before submission. This consumes account usage and can take minutes; a corrective turn also
   consumes usage. `costUsd`, when available, sums the sync turns' costs.
 - Results: `{ ok, dir, backend: "artifacts", systemName, artifactId, projectId: artifactId,

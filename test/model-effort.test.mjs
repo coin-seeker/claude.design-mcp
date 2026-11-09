@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { applyEffortToPage, matchEffortOption, normalizeEffort, parseModelRequest, resolveEffort } from '../src/model.mjs';
+import { applyEffortToPage, matchEffortOption, normalizeEffort, parseModelRequest, resolveEffort, resolveOptionalModel } from '../src/model.mjs';
 
 const LABELS = ['Low', 'MediumRecommended', 'High', 'Extra', 'Max'];
 
@@ -23,6 +23,11 @@ test('Given no explicit effort, when resolving for any family, then it defaults 
   assert.equal(resolveEffort(parseModelRequest('opus-5.5'), undefined), 'extra');
   assert.equal(resolveEffort(parseModelRequest('sonnet'), undefined), 'extra');
   assert.equal(resolveEffort(parseModelRequest('opus'), 'extra'), 'extra');
+});
+
+test('Given no explicit model, when resolving, then it defaults to Fable 5.2', () => {
+  assert.deepEqual(resolveOptionalModel(undefined), { family: 'fable', version: '5.2' });
+  assert.deepEqual(resolveOptionalModel('opus-5.5'), { family: 'opus', version: '5.5' });
 });
 
 function pageWithoutModelButton() {

@@ -26,7 +26,7 @@ export function parseModelRequest(input) {
 }
 
 export function resolveOptionalModel(model) {
-  return model ? parseModelRequest(model) : parseModelRequest('opus-5.5');
+  return model ? parseModelRequest(model) : parseModelRequest('fable-5.2');
 }
 
 // claude.ai/design labels its effort levels Low / Medium / High / Extra / Max.

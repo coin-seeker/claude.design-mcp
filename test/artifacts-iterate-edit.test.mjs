@@ -46,7 +46,7 @@ test('Given an applied replacement, when editing, then a verified result carries
   let reads = 0;
   let submitted;
   const result = await artifactsEdit({ projectId: 'id', path: 'x', edits: [{ oldString: 'a', newString: 'b' }] }, { artifactsGet: async () => ({ text: reads++ ? 'b' : 'a', version: 2 }), artifactsIterate: async (args) => { submitted = args; return { sessionId: 'cse_test' }; } });
-  // No override: the iterate defaults (Opus 5.5 / extra) apply.
+  // No override: the iterate defaults (Fable 5.2 / extra) apply.
   assert.equal(submitted.effort, undefined);
   assert.equal(submitted.model, undefined);
   assert.equal(submitted.wait, true);

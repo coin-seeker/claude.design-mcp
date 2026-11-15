@@ -29,14 +29,16 @@ test('Given an unavailable family, when selecting it, then selection fails', () 
 // The design-system menu mirrors the live composer measured 2026-10-10: a plain click on an unchecked row
 // selects only that row ("Enter selects only this one"), a click on a checked row unchecks it, and with
 // nothing selected the trigger reads "No design system".
-async function withComposer(action, { systems = ['Default', 'Brand'], checked = [0, 1], confirmEfforts = [] } = {}) {
-  const state = { ds: false, model: false, effort: false, everOpened: new Set(), dialog: null };
+// `more` mirrors a conversation composer measured 2026-11-15: the top level lists only the current model
+// and every other model sits in the nested "더 많은 모델" menu, whose radio click selects it and closes the menu.
+async function withComposer(action, { systems = ['Default', 'Brand'], checked = [0, 1], confirmEfforts = [], more = null } = {}) {
+  const state = { ds: false, model: false, effort: false, more: false, everOpened: new Set(), dialog: null };
   let text = '';
   let checkedModel = 0;
   let checkedEffort = 1;
   const checkedSystems = new Set(checked);
   const commands = [];
-  const MODELS = ['Fable 5.1', 'Opus 5.5'];
+  const MODELS = more ? ['Opus 5.5', ...more] : ['Fable 5.1', 'Opus 5.5'];
   const EFFORTS = ['낮음', '중간', '높음', '엑스트라', '최대 6× 이상 사용량'];
   const menu = (key) => ({ hasAttribute: (name) => name === 'data-open' ? state[key] : name === 'data-closed' ? !state[key] : false });
   const element = (label, onClick, { checked = false, popup = null, attrs = {} } = {}) => ({
@@ -46,14 +48,17 @@ async function withComposer(action, { systems = ['Default', 'Brand'], checked = 
     click: onClick, focus: () => {},
   });
   const mounted = (key) => state[key] || state.everOpened.has(key);
-  const toggle = (key) => { state[key] = !state[key]; if (state[key]) state.everOpened.add(key); if (key === 'model' && !state.model) state.effort = false; };
+  const toggle = (key) => { state[key] = !state[key]; if (state[key]) state.everOpened.add(key); if (key === 'model' && !state.model) { state.effort = false; state.more = false; } };
   const picker = () => element(checkedSystems.size ? `Design system:\n${[...checkedSystems].map((index) => systems[index]).join(', ')}\n\uE027` : 'No design system\n\uE027', () => toggle('ds'), { attrs: { 'aria-expanded': String(state.ds) } });
   const systemRow = (name, index) => {
     const on = checkedSystems.has(index);
     const label = on ? `\uE03B\n${name}\n, open in a new tab, right arrow\n\uE00E` : `${name}\n, Enter selects only this one, Shift+Enter adds it\n, open in a new tab, right arrow\n\uE00E`;
     return element(label, () => { if (on) checkedSystems.delete(index); else { checkedSystems.clear(); checkedSystems.add(index); } }, { checked: on, popup: 'ds' });
   };
-  const modelRadios = () => MODELS.map((label, index) => element(label, () => { checkedModel = index; state.model = false; state.effort = false; }, { checked: checkedModel === index, popup: 'model' }));
+  const modelRadio = (label, index) => element(label, () => { checkedModel = index; state.model = false; state.effort = false; state.more = false; }, { checked: checkedModel === index, popup: 'model' });
+  const modelRadios = () => MODELS.map(modelRadio).filter((_, index) => !more || index === checkedModel);
+  const moreRadios = () => MODELS.map(modelRadio).filter((_, index) => index !== checkedModel);
+  const submenu = (label, key, other) => element(label, () => { state[key] = true; state[other] = false; state.everOpened.add(key); }, { popup: 'model' });
   const effortRadios = () => EFFORTS.map((label, index) => element(label, () => {
     state.model = false; state.effort = false;
     if (confirmEfforts.includes(index)) state.dialog = index; else checkedEffort = index;
@@ -70,8 +75,8 @@ async function withComposer(action, { systems = ['Default', 'Brand'], checked = 
       case '[role=menuitemcheckbox]': return mounted('ds') ? systems.map(systemRow) : [];
       case '[data-testid=model-selector-dropdown]': return [element('Model', () => toggle('model'), { attrs: { 'aria-expanded': String(state.model), 'aria-label': `모델: ${MODELS[checkedModel]} ${EFFORTS[checkedEffort].split(' ')[0]}` } })];
       case '[role=menu][data-open]:not([data-nested]) [role=menuitemradio]': return state.model ? modelRadios() : [];
-      case '[role=menu][data-open]:not([data-nested]) [role=menuitem]': return state.model ? [element('노력', () => { state.effort = true; state.everOpened.add('effort'); }, { popup: 'model' })] : [];
-      case '[role=menu][data-open][data-nested] [role=menuitemradio]': return state.effort ? effortRadios() : [];
+      case '[role=menu][data-open]:not([data-nested]) [role=menuitem]': return state.model ? [submenu('노력', 'effort', 'more'), ...(more ? [submenu('더 많은 모델', 'more', 'effort')] : [])] : [];
+      case '[role=menu][data-open][data-nested] [role=menuitemradio]': return state.effort ? effortRadios() : state.more ? moreRadios() : [];
       case '[data-testid=confirm-dialog-confirm]': return [];
       case '[role=dialog] button, [role=alertdialog] button': return dialogButtons();
       case '[data-testid=chat-input]': return [element('input', () => {})];
@@ -124,6 +129,20 @@ test('Given artifact menus, when applying a model and Korean effort, then checke
     assert.equal((await applyModelArtifacts(page, parseModelRequest('opus'))).apiId, 'claude-opus-5-5');
     assert.equal(await applyEffortArtifacts(page, 'max'), 'max');
   });
+});
+test('Given a model listed only under more models, when applying it, then the nested radio is selected', async () => {
+  await withComposer(async ({ page, state, checked }) => {
+    assert.equal((await applyModelArtifacts(page, parseModelRequest('fable-5.2'))).apiId, 'claude-fable-5-2');
+    assert.equal(checked().model, 1);
+    assert.equal(state.model, false);
+    assert.equal(await applyEffortArtifacts(page, 'extra'), 'extra');
+  }, { more: ['Fable 5.2', 'Sonnet 5.5'] });
+});
+test('Given a model in neither menu, when applying it, then the error lists top-level and nested models', async () => {
+  await withComposer(async ({ page, state }) => {
+    await assert.rejects(applyModelArtifacts(page, parseModelRequest('haiku')), /Available models: Opus 5\.5, Fable 5\.2, Sonnet 5\.5/);
+    assert.equal(state.model, false);
+  }, { more: ['Fable 5.2', 'Sonnet 5.5'] });
 });
 test('Given the effort recommendation dialog, when applying extra, then its extra button confirms the pick', async () => {
   await withComposer(async ({ page, state, checked }) => {

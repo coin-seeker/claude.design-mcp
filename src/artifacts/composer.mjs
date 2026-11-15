@@ -1,7 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { homeUrl } from '../backend.mjs';
 import { matchDesignSystem } from '../design-system.mjs';
-import { selectModelCandidate, matchEffortOption } from '../model.mjs';
+import { extractModelLabel, findModelCandidate, selectModelCandidate, matchEffortOption } from '../model.mjs';
 import { artifactUrl } from './listing.mjs';
 import { parseDesignLocation } from './surface.mjs';
 
@@ -11,7 +11,8 @@ const MODEL = '[data-testid=model-selector-dropdown]';
 // background tab never finishes that animation, so only items of an open popup (data-open) count.
 const MODEL_RADIOS = '[role=menu][data-open]:not([data-nested]) [role=menuitemradio]';
 const MODEL_ITEMS = '[role=menu][data-open]:not([data-nested]) [role=menuitem]';
-const EFFORT_RADIOS = '[role=menu][data-open][data-nested] [role=menuitemradio]';
+// Shared by both submenus (effort, more models): only one nested popup is open at a time.
+const NESTED_RADIOS = '[role=menu][data-open][data-nested] [role=menuitemradio]';
 const DS_OPTIONS = '[role=menuitemcheckbox]';
 // The trigger reads "Design system:\n<name>" with a selection and "No design system" without one
 // (measured 2026-10-10); "Choose design system" is the older empty label.
@@ -205,6 +206,31 @@ const MODEL_TRIGGER = { selector: MODEL };
 // The trigger label reads "<model> <effort>" (e.g. "모델: Opus 5.5 낮음"), so it verifies both selections.
 const triggerLabel = async (page) => (await triggerState(page, MODEL_TRIGGER))?.label || '';
 
+const MORE_MODELS = '^(더 많은 모델|More models)';
+
+// A conversation composer lists only its current model at the top level and keeps every other model
+// under "더 많은 모델" (measured 2026-11-15); a new-chat composer lists the main four at the top.
+// Rows come back unfiltered so a candidate index is also the click index.
+async function moreModelOptions(page) {
+  const hasMore = await page.evaluate(({ query, text }) => [...document.querySelectorAll(query)]
+    .some((element) => new RegExp(text).test(element.innerText)), { query: MODEL_ITEMS, text: MORE_MODELS });
+  if (!hasMore) return [];
+  await clickRequired(page, { selector: MODEL_ITEMS, text: MORE_MODELS });
+  const modelRows = async () => {
+    const rows = await menuOptions(page, NESTED_RADIOS);
+    return rows.some((row) => extractModelLabel(row.label)) ? rows : null;
+  };
+  try {
+    return await poll(modelRows, 'More models submenu unavailable', 2_000);
+  } catch (error) {
+    if (!(error instanceof Error) || error.message !== 'More models submenu unavailable') throw error;
+    await page.evaluate(({ query, text }) => [...document.querySelectorAll(query)]
+      .find((element) => new RegExp(text).test(element.innerText))?.focus(), { query: MODEL_ITEMS, text: MORE_MODELS });
+    await page.keyboard.press('ArrowRight');
+  }
+  return poll(modelRows, 'More models options unavailable');
+}
+
 export async function applyModelArtifacts(page, request) {
   try {
     await setMenuOpen(page, MODEL_TRIGGER, true);
@@ -212,9 +238,18 @@ export async function applyModelArtifacts(page, request) {
       const rows = await menuOptions(page, MODEL_RADIOS);
       return rows.length ? rows : null;
     }, 'Model options unavailable');
-    const selected = selectModelCandidate(options.map((row) => row.label), request);
-    if (!options[selected.index].checked) {
-      await clickRequired(page, { selector: MODEL_RADIOS, index: selected.index });
+    const labels = options.map((row) => row.label);
+    let selected = findModelCandidate(labels, request);
+    if (selected) {
+      if (!options[selected.index].checked) {
+        await clickRequired(page, { selector: MODEL_RADIOS, index: selected.index });
+        await confirmSelection(page);
+      }
+    } else {
+      const more = await moreModelOptions(page);
+      const moreLabels = more.map((row) => row.label);
+      selected = findModelCandidate(moreLabels, request) ?? selectModelCandidate([...labels, ...moreLabels], request);
+      await clickRequired(page, { selector: NESTED_RADIOS, index: selected.index });
       await confirmSelection(page);
     }
     await setMenuOpen(page, MODEL_TRIGGER, false);
@@ -231,14 +266,14 @@ async function openEffortMenu(page) {
   const item = { selector: MODEL_ITEMS, text: '^(노력|Effort)' };
   await clickRequired(page, item);
   try {
-    await poll(async () => (await menuOptions(page, EFFORT_RADIOS)).length > 0, 'Effort submenu unavailable', 2_000);
+    await poll(async () => (await menuOptions(page, NESTED_RADIOS)).length > 0, 'Effort submenu unavailable', 2_000);
   } catch (error) {
     if (!(error instanceof Error) || error.message !== 'Effort submenu unavailable') throw error;
     await page.evaluate((query) => [...document.querySelectorAll(query)].find((element) => /^(노력|Effort)/.test(element.innerText))?.focus(), MODEL_ITEMS);
     await page.keyboard.press('ArrowRight');
   }
   return poll(async () => {
-    const rows = await menuOptions(page, EFFORT_RADIOS);
+    const rows = await menuOptions(page, NESTED_RADIOS);
     return rows.some((row) => matchEffortOption([row.label], 'low')) ? rows : null;
   }, 'Effort options unavailable');
 }
@@ -249,7 +284,7 @@ export async function applyEffortArtifacts(page, effort) {
     const selected = matchEffortOption(rows.map((row) => row.label), effort);
     if (!selected) throw new Error(`Effort "${effort}" not available. Available efforts: ${rows.map((row) => row.label).join(', ')}`);
     if (!rows[selected.index].checked) {
-      await clickRequired(page, { selector: EFFORT_RADIOS, index: selected.index });
+      await clickRequired(page, { selector: NESTED_RADIOS, index: selected.index });
       const word = rows[selected.index].label.trim().split(/\s+/)[0];
       await confirmSelection(page, `^\\s*(${word} 사용|Use ${word})\\s*$`);
     }

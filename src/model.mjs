@@ -96,13 +96,13 @@ function requestedLabel(request) {
   return REQUEST_INPUTS.get(request) || (request.version ? `${request.family} ${request.version}` : request.family);
 }
 
-function extractModelLabel(text) {
+export function extractModelLabel(text) {
   return String(text).match(MODEL_LABEL_PATTERN)?.[0] || '';
 }
 
-export function selectModelCandidate(inputLabels, request) {
-  const labels = inputLabels.map(extractModelLabel);
-  const candidates = labels.flatMap((uiLabel, index) => {
+// Returns null when no row matches, so a caller can look in another menu before failing.
+export function findModelCandidate(inputLabels, request) {
+  const candidates = inputLabels.map(extractModelLabel).flatMap((uiLabel, index) => {
     if (!uiLabel) return [];
     const parsed = parseModelRequest(uiLabel);
     return parsed.version ? [{ ...parsed, uiLabel, index }] : [];
@@ -111,10 +111,15 @@ export function selectModelCandidate(inputLabels, request) {
   const selected = request.version
     ? familyMatches.find((candidate) => candidate.version === request.version)
     : familyMatches.sort((left, right) => compareVersions(right.version, left.version))[0];
+  return selected ? { ...selected, apiId: `claude-${selected.family}-${selected.version.replaceAll('.', '-')}` } : null;
+}
+
+export function selectModelCandidate(inputLabels, request) {
+  const selected = findModelCandidate(inputLabels, request);
   if (!selected) {
-    throw new Error(`Model "${requestedLabel(request)}" not available. Available models: ${labels.filter(Boolean).join(', ')}`);
+    throw new Error(`Model "${requestedLabel(request)}" not available. Available models: ${inputLabels.map(extractModelLabel).filter(Boolean).join(', ')}`);
   }
-  return { ...selected, apiId: `claude-${selected.family}-${selected.version.replaceAll('.', '-')}` };
+  return selected;
 }
 
 async function confirmSelection(page) {

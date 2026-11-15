@@ -64,6 +64,7 @@ test('Given an indexed name, when creating without fresh, then iterate receives 
   const result = await artifactsCreate({ name: 'Card', prompt: 'card', designSystem: 'Brand', wait: false }, deps);
   assert.equal(received.projectId, 'existing');
   assert.equal(received.designSystem, 'Brand');
+  assert.equal(received.effort, undefined);
   assert.equal(result.reused, true);
   assert.equal(result.name, 'Card');
 });

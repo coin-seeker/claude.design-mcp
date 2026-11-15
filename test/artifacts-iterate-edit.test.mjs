@@ -60,6 +60,12 @@ test('Given no effort control and no requested effort, when iterating, then the 
   assert.equal(actual.effort, 'extra');
   assert.equal(sent, 1);
 });
+test('Given no effort control and an unreadable session effort, when iterating without an effort, then it fails before the prompt is sent', async () => {
+  let sent = 0;
+  const deps = iterateDeps({ applyEffortArtifacts: noEffortControl, sendPrompt: async () => { sent++; } });
+  await assert.rejects(artifactsIterate({ projectId: 'id', prompt: 'change', wait: false }, deps), /Effort "high" cannot be applied: .*runs at "unknown"/);
+  assert.equal(sent, 0);
+});
 test('Given a nonunique replacement, when editing, then no iterate is invoked', async () => {
   let calls = 0;
   await assert.rejects(artifactsEdit({ projectId: 'id', path: 'x', edits: [{ oldString: 'a', newString: 'b' }] }, { artifactsGet: async () => ({ text: 'aa' }), artifactsIterate: async () => { calls++; } }), /found 2/);

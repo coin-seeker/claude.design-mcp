@@ -418,7 +418,8 @@ frontmost tab. Generation still uses its composer page.
   `extra`, or `max`, matching the composer's Effort menu (`xhigh` is an alias of `extra`).
   Without `effort` every generation uses `high`. If the composer cannot be set to the effort
   (explicit or default) the call fails before the prompt is sent, with the live options in the
-  error. Effort is applied before submission. CLI: `--effort <value>`.
+  error. An existing conversation without an effort control runs at its session's effort: an
+  iterate that names no effort uses it, and a named effort must match it. Effort is applied before submission. CLI: `--effort <value>`.
 - `design_create`, `design_iterate`, and `design_variants` accept a `designSystem`
   (CLI `--design-system`), the name of one of the account design systems reported by
   `design_system_list`. It is matched case-insensitively, an unambiguous partial name works,

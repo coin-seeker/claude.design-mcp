@@ -34,6 +34,24 @@ test('Given an idle worker, when iterating asynchronously, then baseline and pro
   assert.equal(actual.pending, true);
   assert.equal(actual.sessionId, 'cse_test');
 });
+// A conversation backed by a Cowork session has no effort control in its composer (measured 2026-11-15);
+// the session keeps the effort it was created with.
+const noEffortControl = async () => { throw new Error('This conversation composer has no effort control.'); };
+test('Given no effort control and a session already at the requested effort, when iterating, then the prompt is sent at that effort', async () => {
+  let sent = 0;
+  const deps = iterateDeps({ applyEffortArtifacts: noEffortControl, sendPrompt: async () => { sent++; },
+    ccrRequest: async () => ({ worker_status: 'idle', config: { effort_level: 'xhigh' } }) });
+  const actual = await artifactsIterate({ projectId: 'id', prompt: 'change', effort: 'extra', wait: false }, deps);
+  assert.equal(actual.effort, 'extra');
+  assert.equal(sent, 1);
+});
+test('Given no effort control and a session at another effort, when iterating, then it fails before the prompt is sent', async () => {
+  let sent = 0;
+  const deps = iterateDeps({ applyEffortArtifacts: noEffortControl, sendPrompt: async () => { sent++; },
+    ccrRequest: async () => ({ worker_status: 'idle', config: { effort_level: 'medium' } }) });
+  await assert.rejects(artifactsIterate({ projectId: 'id', prompt: 'change', effort: 'extra', wait: false }, deps), /Effort "extra" cannot be applied: .*runs at "medium"/);
+  assert.equal(sent, 0);
+});
 test('Given a nonunique replacement, when editing, then no iterate is invoked', async () => {
   let calls = 0;
   await assert.rejects(artifactsEdit({ projectId: 'id', path: 'x', edits: [{ oldString: 'a', newString: 'b' }] }, { artifactsGet: async () => ({ text: 'aa' }), artifactsIterate: async () => { calls++; } }), /found 2/);

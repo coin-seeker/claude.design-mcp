@@ -6,6 +6,9 @@ import { artifactUrl } from './listing.mjs';
 import { parseDesignLocation } from './surface.mjs';
 
 export const PICKER_MISSING = 'Design system picker is unavailable in this Cowork composer, so the design system cannot be (re)selected for this turn. Omit designSystem, or start a new artifact with design_create.';
+// A conversation backed by a Cowork session (opened before the account moved to the chat surface) has no
+// effort item in its model menu (measured 2026-11-15); the session keeps the effort it was created with.
+export const EFFORT_CONTROL_MISSING = 'This conversation composer has no effort control.';
 const MODEL = '[data-testid=model-selector-dropdown]';
 // Base UI keeps a closed popup mounted (data-closed) while its exit animation is pending, and a
 // background tab never finishes that animation, so only items of an open popup (data-open) count.
@@ -207,14 +210,18 @@ const MODEL_TRIGGER = { selector: MODEL };
 const triggerLabel = async (page) => (await triggerState(page, MODEL_TRIGGER))?.label || '';
 
 const MORE_MODELS = '^(더 많은 모델|More models)';
+const EFFORT_ITEM = '^(노력|Effort)';
+
+// Same rows and matching as domClick sees, so "present" here means clickable there.
+async function hasMenuItem(page, text) {
+  return (await menuOptions(page, MODEL_ITEMS)).some((row) => new RegExp(text, 'i').test(row.label));
+}
 
 // A conversation composer lists only its current model at the top level and keeps every other model
 // under "더 많은 모델" (measured 2026-11-15); a new-chat composer lists the main four at the top.
 // Rows come back unfiltered so a candidate index is also the click index.
 async function moreModelOptions(page) {
-  const hasMore = await page.evaluate(({ query, text }) => [...document.querySelectorAll(query)]
-    .some((element) => new RegExp(text).test(element.innerText)), { query: MODEL_ITEMS, text: MORE_MODELS });
-  if (!hasMore) return [];
+  if (!(await hasMenuItem(page, MORE_MODELS))) return [];
   await clickRequired(page, { selector: MODEL_ITEMS, text: MORE_MODELS });
   const modelRows = async () => {
     const rows = await menuOptions(page, NESTED_RADIOS);
@@ -263,7 +270,10 @@ export async function applyModelArtifacts(page, request) {
 
 async function openEffortMenu(page) {
   await setMenuOpen(page, MODEL_TRIGGER, true);
-  const item = { selector: MODEL_ITEMS, text: '^(노력|Effort)' };
+  // The menu items render together with the model radios; once those are in, a missing effort item is final.
+  await poll(async () => (await menuOptions(page, MODEL_RADIOS)).length > 0, 'Model options unavailable');
+  if (!(await hasMenuItem(page, EFFORT_ITEM))) throw new Error(EFFORT_CONTROL_MISSING);
+  const item = { selector: MODEL_ITEMS, text: EFFORT_ITEM };
   await clickRequired(page, item);
   try {
     await poll(async () => (await menuOptions(page, NESTED_RADIOS)).length > 0, 'Effort submenu unavailable', 2_000);

@@ -5,7 +5,7 @@ import { ensureSession } from '../session.mjs';
 import { withOperationPage, withRpcPage } from '../operation-pages.mjs';
 import { sanitizeName } from '../helpers.mjs';
 import { assertDesignSystemChoice, designSystemChoiceEcho } from '../design-system.mjs';
-import { resolveOptionalModel, resolveEffort } from '../model.mjs';
+import { resolveOptionalModel, resolveEffort, normalizeEffort } from '../model.mjs';
 import { generateVariants } from '../variants.mjs';
 import { frameRequest, ccrRequest, ArtifactsHttpError } from './api.mjs';
 import { findByName, updateEntry, removeEntry, readIndex } from './index-store.mjs';
@@ -38,6 +38,24 @@ async function bypassPermissions(scoped, projectId, sessionId, deps) {
     if (await deps.ensureBypassMode(scoped, sessionId, deps)) deps.logEvent('artifacts.bypass_mode_set', { projectId, sessionId });
   } catch (error) {
     deps.logEvent('artifacts.bypass_mode_failed', { projectId, sessionId, error: String(error?.message ?? error) });
+  }
+}
+
+// A conversation backed by a Cowork session has no effort control in its composer, so the effort cannot be
+// set from the page. Its session still runs at the effort it was created with: accept the turn only when
+// that already is the requested effort, and fail before the prompt is sent otherwise.
+async function applyIterateEffort(scoped, sessionId, effort, deps) {
+  try {
+    return await deps.applyEffortArtifacts(scoped.page, effort);
+  } catch (error) {
+    if (!(error instanceof Error) || error.message !== composer.EFFORT_CONTROL_MISSING || !sessionId) throw error;
+    const state = await deps.ccrRequest(scoped, `/v1/code/sessions/${encodeURIComponent(sessionId)}`);
+    const level = state?.config?.effort_level;
+    const actual = typeof level === 'string' && level ? normalizeEffort(level) : null;
+    if (actual !== normalizeEffort(effort)) {
+      throw new Error(`Effort "${effort}" cannot be applied: this conversation has no effort control and its session runs at "${actual ?? 'unknown'}"`);
+    }
+    return actual;
   }
 }
 
@@ -171,7 +189,7 @@ export async function artifactsIterate(args = {}, overrides = {}) {
     const scoped = { ...session, page };
     await deps.openDesignSession(page, chat ?? sessionId, projectId);
     const model = await deps.applyModelArtifacts(page, request);
-    const selectedEffort = await deps.applyEffortArtifacts(page, effort);
+    const selectedEffort = await applyIterateEffort(scoped, sessionId, effort, deps);
     let echo = {};
     if (args.designSystem !== undefined && args.designSystem !== null) {
       if (!(await deps.pickerState(page)).visible) throw new Error(composer.PICKER_MISSING);

@@ -31,7 +31,8 @@ test('Given an unavailable family, when selecting it, then selection fails', () 
 // nothing selected the trigger reads "No design system".
 // `more` mirrors a conversation composer measured 2026-11-15: the top level lists only the current model
 // and every other model sits in the nested "더 많은 모델" menu, whose radio click selects it and closes the menu.
-async function withComposer(action, { systems = ['Default', 'Brand'], checked = [0, 1], confirmEfforts = [], more = null } = {}) {
+// `noEffort` mirrors a conversation backed by a Cowork session (measured 2026-11-15): its model menu has no effort item.
+async function withComposer(action, { systems = ['Default', 'Brand'], checked = [0, 1], confirmEfforts = [], more = null, noEffort = false } = {}) {
   const state = { ds: false, model: false, effort: false, more: false, everOpened: new Set(), dialog: null };
   let text = '';
   let checkedModel = 0;
@@ -75,7 +76,7 @@ async function withComposer(action, { systems = ['Default', 'Brand'], checked = 
       case '[role=menuitemcheckbox]': return mounted('ds') ? systems.map(systemRow) : [];
       case '[data-testid=model-selector-dropdown]': return [element('Model', () => toggle('model'), { attrs: { 'aria-expanded': String(state.model), 'aria-label': `모델: ${MODELS[checkedModel]} ${EFFORTS[checkedEffort].split(' ')[0]}` } })];
       case '[role=menu][data-open]:not([data-nested]) [role=menuitemradio]': return state.model ? modelRadios() : [];
-      case '[role=menu][data-open]:not([data-nested]) [role=menuitem]': return state.model ? [submenu('노력', 'effort', 'more'), ...(more ? [submenu('더 많은 모델', 'more', 'effort')] : [])] : [];
+      case '[role=menu][data-open]:not([data-nested]) [role=menuitem]': return state.model ? [...(noEffort ? [] : [submenu('노력', 'effort', 'more')]), ...(more ? [submenu('더 많은 모델', 'more', 'effort')] : [])] : [];
       case '[role=menu][data-open][data-nested] [role=menuitemradio]': return state.effort ? effortRadios() : state.more ? moreRadios() : [];
       case '[data-testid=confirm-dialog-confirm]': return [];
       case '[role=dialog] button, [role=alertdialog] button': return dialogButtons();
@@ -143,6 +144,12 @@ test('Given a model in neither menu, when applying it, then the error lists top-
     await assert.rejects(applyModelArtifacts(page, parseModelRequest('haiku')), /Available models: Opus 5\.5, Fable 5\.2, Sonnet 5\.5/);
     assert.equal(state.model, false);
   }, { more: ['Fable 5.2', 'Sonnet 5.5'] });
+});
+test('Given a model menu without an effort item, when applying effort, then it fails at once and the menu is closed', async () => {
+  await withComposer(async ({ page, state }) => {
+    await assert.rejects(applyEffortArtifacts(page, 'extra'), /no effort control/);
+    assert.equal(state.model, false);
+  }, { more: ['Fable 5.2'], noEffort: true });
 });
 test('Given the effort recommendation dialog, when applying extra, then its extra button confirms the pick', async () => {
   await withComposer(async ({ page, state, checked }) => {

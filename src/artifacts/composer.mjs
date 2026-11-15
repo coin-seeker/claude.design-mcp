@@ -270,9 +270,16 @@ export async function applyModelArtifacts(page, request) {
 
 async function openEffortMenu(page) {
   await setMenuOpen(page, MODEL_TRIGGER, true);
-  // The menu items render together with the model radios; once those are in, a missing effort item is final.
   await poll(async () => (await menuOptions(page, MODEL_RADIOS)).length > 0, 'Model options unavailable');
-  if (!(await hasMenuItem(page, EFFORT_ITEM))) throw new Error(EFFORT_CONTROL_MISSING);
+  try {
+    // The items render with the radios; the short wait only covers an item that mounts a moment later.
+    await poll(() => hasMenuItem(page, EFFORT_ITEM), EFFORT_CONTROL_MISSING, 1_500);
+  } catch (error) {
+    if (!(error instanceof Error) || error.message !== EFFORT_CONTROL_MISSING) throw error;
+    // Callers may go on to send the prompt after this error, so a menu that will not close must fail instead.
+    await setMenuOpen(page, MODEL_TRIGGER, false);
+    throw error;
+  }
   const item = { selector: MODEL_ITEMS, text: EFFORT_ITEM };
   await clickRequired(page, item);
   try {

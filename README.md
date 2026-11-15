@@ -61,6 +61,9 @@ The migration progressed in these releases:
   publish count per account against the 200/day limit (UTC-midnight reset).
 - **0.20.0:** every generation path (create, iterate, variants, edit, design-system sync)
   defaults to **Fable 5.2 / extra**; the composer menu no longer offers Fable 5.1.
+- **0.21.0:** the default effort is **high** (was extra) on every generation path; the default
+  model stays Fable 5.2. An iterate or edit that names no effort on a conversation without an
+  effort control runs at that session's own effort instead of failing.
 
 ## Using it from OpenCode (claude-design skill)
 
@@ -86,7 +89,7 @@ Typical skill-driven flow:
 
 Use a non-main `account` (`sub` or an added one) only when explicitly requested; omit it otherwise. Subsequent
 project-id calls inherit the indexed account, while name-based calls need an explicit
-account for non-main accounts. Defaults are **Fable 5.2 / extra**. Generation consumes usage;
+account for non-main accounts. Defaults are **Fable 5.2 / high**. Generation consumes usage;
 `design_edit` also runs a turn rather than a free file-write RPC, and sync consumes
 a turn unless its precheck skips (a corrective sync turn consumes more usage).
 
@@ -413,7 +416,7 @@ frontmost tab. Generation still uses its composer page.
   the live menu options. For CLI `create` and `iterate`, pass the same value to `--model`.
 - `design_create` and `design_iterate` accept an optional `effort`: `low`, `medium`, `high`,
   `extra`, or `max`, matching the composer's Effort menu (`xhigh` is an alias of `extra`).
-  Without `effort` every generation uses `extra`. If the composer cannot be set to the effort
+  Without `effort` every generation uses `high`. If the composer cannot be set to the effort
   (explicit or default) the call fails before the prompt is sent, with the live options in the
   error. Effort is applied before submission. CLI: `--effort <value>`.
 - `design_create`, `design_iterate`, and `design_variants` accept a `designSystem`
@@ -545,7 +548,7 @@ It does not modify the package directory or write a pin automatically.
   `project/README.md`, checks the index title, rejects leftover migration keys, and requires a
   non-empty `color.tokens` array when source colors exist. One mismatch triggers **at most one**
   corrective turn in the same session. A non-`done` turn or persistent mismatch is `ok: false`.
-- Defaults: **Fable 5.2 / extra / 900000 ms per turn**. Model and effort are explicitly applied
+- Defaults: **Fable 5.2 / high / 900000 ms per turn**. Model and effort are explicitly applied
   before submission. This consumes account usage and can take minutes; a corrective turn also
   consumes usage. `costUsd`, when available, sums the sync turns' costs.
 - Results: `{ ok, dir, backend: "artifacts", systemName, artifactId, projectId: artifactId,

@@ -42,9 +42,10 @@ async function bypassPermissions(scoped, projectId, sessionId, deps) {
 }
 
 // A conversation backed by a Cowork session has no effort control in its composer, so the effort cannot be
-// set from the page. Its session still runs at the effort it was created with: accept the turn only when
-// that already is the requested effort, and fail before the prompt is sent otherwise.
-async function applyIterateEffort(scoped, sessionId, effort, deps) {
+// set from the page. Its session still runs at the effort it was created with: a call that named no effort
+// takes the session's, and a named effort is accepted only when the session already runs at it — otherwise
+// the turn fails before the prompt is sent.
+async function applyIterateEffort(scoped, sessionId, effort, explicit, deps) {
   try {
     return await deps.applyEffortArtifacts(scoped.page, effort);
   } catch (error) {
@@ -52,6 +53,7 @@ async function applyIterateEffort(scoped, sessionId, effort, deps) {
     const state = await deps.ccrRequest(scoped, `/v1/code/sessions/${encodeURIComponent(sessionId)}`);
     const level = state?.config?.effort_level;
     const actual = typeof level === 'string' && level ? normalizeEffort(level) : null;
+    if (actual && !explicit) return actual;
     if (actual !== normalizeEffort(effort)) {
       throw new Error(`Effort "${effort}" cannot be applied: this conversation has no effort control and its session runs at "${actual ?? 'unknown'}"`);
     }
@@ -109,7 +111,7 @@ export async function artifactsCreate(args = {}, overrides = {}) {
     }
     if (existing) {
       if (attachments.length) throw new Error(`attachments need a new artifact, but "${name}" already exists; use a new name or fresh: true`);
-      const result = await deps.artifactsIterate({ projectId: existing.projectId, prompt, model: args.model, effort, wait: args.wait, timeoutMs: args.timeoutMs, ...(choice.designSystem ? { designSystem: choice.designSystem } : {}) }, deps);
+      const result = await deps.artifactsIterate({ projectId: existing.projectId, prompt, model: args.model, effort: args.effort, wait: args.wait, timeoutMs: args.timeoutMs, ...(choice.designSystem ? { designSystem: choice.designSystem } : {}) }, deps);
       return { ...result, ...designSystemChoiceEcho(choice), name, reused: true };
     }
   }
@@ -189,7 +191,7 @@ export async function artifactsIterate(args = {}, overrides = {}) {
     const scoped = { ...session, page };
     await deps.openDesignSession(page, chat ?? sessionId, projectId);
     const model = await deps.applyModelArtifacts(page, request);
-    const selectedEffort = await applyIterateEffort(scoped, sessionId, effort, deps);
+    const selectedEffort = await applyIterateEffort(scoped, sessionId, effort, args.effort != null, deps);
     let echo = {};
     if (args.designSystem !== undefined && args.designSystem !== null) {
       if (!(await deps.pickerState(page)).visible) throw new Error(composer.PICKER_MISSING);

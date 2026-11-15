@@ -52,6 +52,14 @@ test('Given no effort control and a session at another effort, when iterating, t
   await assert.rejects(artifactsIterate({ projectId: 'id', prompt: 'change', effort: 'extra', wait: false }, deps), /Effort "extra" cannot be applied: .*runs at "medium"/);
   assert.equal(sent, 0);
 });
+test('Given no effort control and no requested effort, when iterating, then the prompt is sent at the session effort', async () => {
+  let sent = 0;
+  const deps = iterateDeps({ applyEffortArtifacts: noEffortControl, sendPrompt: async () => { sent++; },
+    ccrRequest: async () => ({ worker_status: 'idle', config: { effort_level: 'xhigh' } }) });
+  const actual = await artifactsIterate({ projectId: 'id', prompt: 'change', wait: false }, deps);
+  assert.equal(actual.effort, 'extra');
+  assert.equal(sent, 1);
+});
 test('Given a nonunique replacement, when editing, then no iterate is invoked', async () => {
   let calls = 0;
   await assert.rejects(artifactsEdit({ projectId: 'id', path: 'x', edits: [{ oldString: 'a', newString: 'b' }] }, { artifactsGet: async () => ({ text: 'aa' }), artifactsIterate: async () => { calls++; } }), /found 2/);
@@ -64,7 +72,7 @@ test('Given an applied replacement, when editing, then a verified result carries
   let reads = 0;
   let submitted;
   const result = await artifactsEdit({ projectId: 'id', path: 'x', edits: [{ oldString: 'a', newString: 'b' }] }, { artifactsGet: async () => ({ text: reads++ ? 'b' : 'a', version: 2 }), artifactsIterate: async (args) => { submitted = args; return { sessionId: 'cse_test' }; } });
-  // No override: the iterate defaults (Fable 5.2 / extra) apply.
+  // No override: the iterate defaults (Fable 5.2 / high) apply.
   assert.equal(submitted.effort, undefined);
   assert.equal(submitted.model, undefined);
   assert.equal(submitted.wait, true);

@@ -43,7 +43,7 @@ test('Given no target, when syncing, then a new DS is created, retitled, verifie
   assert.equal(result.artifactId, ID);
   assert.ok(f.calls.includes('create'));
   assert.ok(f.calls.some((call) => call[0] === 'POST' && call[2].title === 'frontend Design System'));
-  assert.ok(f.calls.some((call) => call[0] === 'effort' && call[1] === 'extra'));
+  assert.ok(f.calls.some((call) => call[0] === 'effort' && call[1] === 'high'));
   assert.deepEqual(f.calls.find((call) => call[0] === 'model')[1], { family: 'fable', version: '5.2' });
   assert.equal(f.cleaned(), 1);
 });

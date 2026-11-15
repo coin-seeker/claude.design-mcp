@@ -19,9 +19,9 @@ test('Given an effort the composer does not offer, when matching, then there is 
   assert.equal(normalizeEffort('maximum'), 'max');
 });
 
-test('Given no explicit effort, when resolving for any family, then it defaults to extra', () => {
-  assert.equal(resolveEffort(parseModelRequest('opus-5.5'), undefined), 'extra');
-  assert.equal(resolveEffort(parseModelRequest('sonnet'), undefined), 'extra');
+test('Given no explicit effort, when resolving for any family, then it defaults to high', () => {
+  assert.equal(resolveEffort(parseModelRequest('opus-5.5'), undefined), 'high');
+  assert.equal(resolveEffort(parseModelRequest('sonnet'), undefined), 'high');
   assert.equal(resolveEffort(parseModelRequest('opus'), 'extra'), 'extra');
 });
 

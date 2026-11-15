@@ -31,10 +31,10 @@ function fakePage(log) {
   return page;
 }
 
-test('Given a remembered project effort, when looking it up, then it wins over the extra default', () => {
-  assert.equal(projectEffort('never-seen'), 'extra');
-  rememberProjectEffort('p-high', 'high');
-  assert.equal(projectEffort('p-high'), 'high');
+test('Given a remembered project effort, when looking it up, then it wins over the high default', () => {
+  assert.equal(projectEffort('never-seen'), 'high');
+  rememberProjectEffort('p-max', 'max');
+  assert.equal(projectEffort('p-max'), 'max');
 });
 
 test('Given the question form, when answering it, then the effort is re-applied before Continue', async () => {
@@ -68,7 +68,7 @@ test('Given an interrupted turn, when design_check resumes it, then the effort i
   assert.deepEqual(log, ['effort:max:true', 'resume']);
 });
 
-test('Given no explicit effort, when creating and iterating, then the default extra is required and remembered', async () => {
+test('Given no explicit effort, when creating and iterating, then the default high is required and remembered', async () => {
   const applied = [];
   const deps = {
     ensureSession: async () => ({ org: 'org' }),
@@ -80,9 +80,9 @@ test('Given no explicit effort, when creating and iterating, then the default ex
     applyDesignSystem: async () => null,
   };
   const created = await IMPL.design_create({ prompt: 'hello', wait: false, withoutDesignSystem: true }, deps);
-  await IMPL.design_iterate({ projectId: 'p-iter', prompt: 'again', wait: false, effort: 'extra' }, deps);
-  assert.equal(created.effort, 'extra');
-  assert.deepEqual(applied, [['extra', true], ['extra', true]]);
-  assert.equal(projectEffort('p-default'), 'extra');
-  assert.equal(projectEffort('p-iter'), 'extra');
+  await IMPL.design_iterate({ projectId: 'p-iter', prompt: 'again', wait: false }, deps);
+  assert.equal(created.effort, 'high');
+  assert.deepEqual(applied, [['high', true], ['high', true]]);
+  assert.equal(projectEffort('p-default'), 'high');
+  assert.equal(projectEffort('p-iter'), 'high');
 });

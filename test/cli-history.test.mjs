@@ -125,6 +125,30 @@ test('preserves sync NDJSON and records refusal when sync returns ok false', asy
   assert.equal(f.events[0].account, 'sub');
 });
 
+test('forwards --verify-only and includes verification flags in the sync result line', async () => {
+  const { runCliCommand } = await import('../src/cli-run.mjs');
+  const f = fixture('design_system_sync', { ok: true, verifyOnly: true, exists: true });
+  f.deps.designBackend = () => 'artifacts';
+  const output = await runCliCommand(['sync', '/package', '--verify-only'], f.deps);
+  assert.equal(f.calls.length, 1);
+  assert.equal(f.calls[0].dir, '/package');
+  assert.equal(f.calls[0].verifyOnly, true);
+  assert.equal(output.exitCode, 0);
+  const result = JSON.parse(output.stdoutLines[0]);
+  assert.equal(result.type, 'result');
+  assert.equal(result.verifyOnly, true);
+  assert.equal(result.exists, true);
+});
+
+test('rejects --verify-only on standalone before invoking either sync implementation', async () => {
+  const { runCliCommand } = await import('../src/cli-run.mjs');
+  const f = fixture('design_system_sync');
+  f.deps.designBackend = () => 'standalone';
+  f.deps.runDesignSync = () => assert.fail('standalone sync must not run');
+  await assert.rejects(runCliCommand(['sync', '/package', '--verify-only'], f.deps), /--verify-only requires the artifacts backend/);
+  assert.deepEqual(f.calls, []);
+});
+
 test('streams progress immediately when a sync send callback is injected', async () => {
   const { runCliCommand } = await import('../src/cli-run.mjs');
   const f = fixture('design_system_sync', { ok: true });

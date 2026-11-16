@@ -73,6 +73,14 @@ export async function artifactsSystemSync(args = {}, overrides = {}) {
         && !verified.mismatched.includes('project/design-system.json')) verified.mismatched.push('project/design-system.json');
       return { manifest, verified };
     };
+    if (args.verifyOnly) {
+      const verified = target
+        ? (await deps.withRpcPage(session, (page) => verifyPublished({ ...session, page }, target.id))).verified
+        : { files: 0, mismatched: [] };
+      return { ...result, ok: true, verifyOnly: true, exists: Boolean(target), created: false,
+        skipped: target ? !verified.mismatched.length : false, verified,
+        url: target ? artifactUrl(target.id, null, deps.readIndex().byArtifact[target.id]?.chatId) : null };
+    }
     if (target) {
       const { verified } = await deps.withRpcPage(session, (page) => verifyPublished({ ...session, page }, target.id));
       if (!verified.mismatched.length) {

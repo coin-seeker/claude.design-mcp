@@ -64,6 +64,9 @@ The migration progressed in these releases:
 - **0.21.0:** the default effort is **high** (was extra) on every generation path; the default
   model stays Fable 5.2. An iterate or edit that names no effort on a conversation without an
   effort control runs at that session's own effort instead of failing.
+- **0.22.0:** design-system sync accepts `verifyOnly:true` / CLI `--verify-only` to compare
+  published files without opening a chat, zipping, updating the local index or publishing.
+  Standalone rejects this option.
 
 ## Using it from OpenCode (claude-design skill)
 
@@ -392,7 +395,7 @@ node src/server.mjs check <projectId>
 node src/server.mjs pull <projectId|name>
 node src/server.mjs preview <projectId|name> [outDir] [width]
 node src/server.mjs delete <projectId>
-node src/server.mjs sync <packageDir> [--timeout-ms 900000]
+node src/server.mjs sync <dir> [--account <name>] [--timeout-ms <ms>] [--verify-only]
 ```
 
 CLI `list --design-systems` appends Design System instances to the project list. CLI
@@ -511,11 +514,23 @@ node src/server.mjs preview <projectId>
 
 ### Artifacts (default)
 
-`design_system_sync({ dir, model?, effort?, timeoutMs? })` (CLI: `sync <dir> [--timeout-ms ms]`)
+`design_system_sync({ dir, account?, model?, effort?, timeoutMs?, verifyOnly? })`
+(CLI: `sync <dir> [--account <name>] [--timeout-ms <ms>] [--verify-only]`)
 reads a materialized package with **package.json + styles.css** (or, for a native package,
 **components/bundle.css**), snapshots its regular files,
 attaches a zip to a background Cowork/chat session, and publishes a Design System artifact.
 It does not modify the package directory or write a pin automatically.
+
+For a publish-free check, pass `verifyOnly:true` (CLI: `--verify-only`, artifacts only).
+It resolves the same account pin/exact title and compares the published manifest SHA-256
+and existing verification requirements against the local package. It never opens a chat,
+creates or retitles an artifact, zips or attaches files, sends a prompt, or updates the local
+index. A completed check returns `ok:true, verifyOnly:true, exists:true, created:false`;
+`skipped:true` means a match, while mismatches are reported in `verified.mismatched` with
+`skipped:false` and no corrective turn. No target returns `exists:false, created:false,
+skipped:false, verified:{files:0,mismatched:[]}, url:null`. The CLI result line adds boolean
+`verifyOnly` and `exists` only when the flag is supplied. Check `exists` and `verified`, not
+just exit 0 / `ok:true`, to determine sync level. Standalone refuses the option before sync.
 
 - Lookup/create title: a description ending in `design system` becomes `<prefix> Design System`
   (preserving the prefix's case); otherwise the title is `<package.name> Design System`.

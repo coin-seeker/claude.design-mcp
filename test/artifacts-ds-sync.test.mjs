@@ -60,6 +60,32 @@ test('Given identical published files, when syncing, then verification skips wit
   assert.deepEqual(f.prompts, []);
 });
 
+for (const [label, exists, synced] of [
+  ['matching target', true, true], ['mismatching target', true, false], ['no target', false, false],
+]) test(`Given ${label}, when verifyOnly is requested, then no publishing dependency is invoked`, async () => {
+  const f = fixture({ systems: exists ? [{ id: ID, name: 'frontend Design System' }] : [], synced });
+  for (const name of ['openNewDesignSystem', 'openDesignSystemChat', 'attachFile', 'sendPrompt',
+    'zipPackage', 'updateEntry', 'frameRequest', 'withOperationPage']) {
+    f.deps[name] = () => assert.fail(`${name} must not be invoked`);
+  }
+  if (!exists) {
+    f.deps.withRpcPage = () => assert.fail('no target must not be verified');
+    f.deps.readIndex = () => assert.fail('no target must not read the index');
+  }
+  const result = await artifactsSystemSync({ dir: '/package', verifyOnly: true }, f.deps);
+  assert.equal(result.ok, true, result.error);
+  assert.equal(result.verifyOnly, true);
+  assert.equal(result.exists, exists);
+  assert.equal(result.created, false);
+  assert.equal(result.skipped, exists && synced);
+  assert.equal(result.artifactId, exists ? ID : null);
+  assert.deepEqual(result.verified, { files: exists && synced ? 1 : 0, mismatched: exists && !synced ? ['project/styles.css'] : [] });
+  if (!exists) assert.equal(result.url, null);
+  assert.deepEqual(f.calls, []);
+  assert.deepEqual(f.prompts, []);
+  assert.equal(f.cleaned(), 0);
+});
+
 for (const key of ['editing', 'source']) test(`Given matching files with index ${key}, when syncing, then precheck does not skip`, async () => {
   const f = fixture({ systems: [{ id: ID, name: 'frontend Design System' }], synced: true,
     index: { title: 'frontend Design System', [key]: null } }); // Given

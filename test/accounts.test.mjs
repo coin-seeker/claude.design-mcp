@@ -113,6 +113,12 @@ test('Given main and sub pins, when CLI sync flags select sub, then the sub pin 
   assert.throws(() => parseSyncFlags([dir, '--account', 'other']), /Unknown account/);
 });
 
+test('Given --verify-only, when parsing sync flags, then verification is enabled without consuming a value', () => {
+  assert.deepEqual(parseSyncFlags(['/package', '--verify-only']), {
+    positional: ['/package'], flags: { verifyOnly: true },
+  });
+});
+
 test('Given sub history context, when building an event, then account is between sessionId and result', () => {
   const event = withAccount('sub', () => buildToolEvent({ tool: 'design_pull', args: {}, result: { sessionId: 'cse' } })); // When
   assert.equal(event.account, 'sub'); // Then

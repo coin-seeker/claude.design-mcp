@@ -16,6 +16,7 @@ const CREATE_FLAGS = {
 };
 
 const SYNC_FLAGS = {
+  '--verify-only': { key: 'verifyOnly', value: true },
   '--timeout-ms': { key: 'timeoutMs' },
   '--account': { key: 'account' },
 };

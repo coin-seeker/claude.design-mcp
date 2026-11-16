@@ -75,10 +75,11 @@ export async function runCliCommand(argv, deps) {
       case 'delete': dispatchTool = 'design_delete'; args = { projectId: rest[0], confirm: true }; break;
       case 'sync': {
         const { positional, flags } = parseSyncFlags(rest);
-        if (!positional[0]) throw new Error('usage: node src/server.mjs sync <dir> [--account <name>] [--timeout-ms <ms>]');
+        if (!positional[0]) throw new Error('usage: node src/server.mjs sync <dir> [--account <name>] [--timeout-ms <ms>] [--verify-only]');
         const artifacts = (deps.designBackend ?? designBackend)() === 'artifacts';
+        if (!artifacts && flags.verifyOnly) throw new Error('--verify-only requires the artifacts backend');
         account = resolveAccount(flags.account);
-        args = { dir: positional[0], account, timeoutMs: flags.timeoutMs };
+        args = { dir: positional[0], account, timeoutMs: flags.timeoutMs, ...(flags.verifyOnly ? { verifyOnly: true } : {}) };
         if (!artifacts && account !== 'main') throw new Error(`${account} account requires the artifacts backend`);
         const sync = artifacts ? IMPL.design_system_sync : (deps.runDesignSync ?? runDesignSync);
         result = await withAccount(account, () => sync({
@@ -96,6 +97,7 @@ export async function runCliCommand(argv, deps) {
           flattenError: result.flattenError ?? null, projectId: result.projectId ?? null,
           url: result.url ?? null,
           ...(artifacts ? { artifactId: result.artifactId, sessionId: result.sessionId, created: result.created } : {}),
+          ...(flags.verifyOnly ? { verifyOnly: result.verifyOnly === true, exists: result.exists === true } : {}),
         }));
         return { exitCode: result.ok ? 0 : 1, stdoutLines };
       }

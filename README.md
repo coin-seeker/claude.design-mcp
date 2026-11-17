@@ -367,7 +367,7 @@ restricts the per-artifact manifests (standalone: `ListFiles`) to those ids; oth
 without file stats.
 
 ```bash
-pnpm install --frozen-lockfile  # installs playwright-core (NO browser download — uses your Chrome)
+bun install --frozen-lockfile  # installs playwright-core (NO browser download — uses your Chrome)
 node --test test/               # full test suite (test/ is tracked)
 node src/server.mjs login    # opens Chrome once; log into claude.ai (session is then reused, invisibly)
 ```

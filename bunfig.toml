@@ -1,0 +1,8 @@
+# Runtime stays Node; only install/run use bun.
+env = false
+
+[install]
+linker = "isolated"
+globalStore = true
+# 7 days: the release-age window used before migration.
+minimumReleaseAge = 604800

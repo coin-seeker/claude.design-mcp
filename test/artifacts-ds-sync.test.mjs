@@ -109,6 +109,25 @@ for (const [kind, systems, pin] of [
   assert.equal(f.calls.some((call) => call[0] === 'POST'), false);
 });
 
+test('Given an existing DS chat without an effort control, when syncing, then the turn proceeds at the conversation effort', async () => {
+  const f = fixture({ systems: [{ id: ID, name: 'frontend Design System' }] }); // Given
+  f.deps.applyEffortArtifacts = async () => { throw new Error('This conversation composer has no effort control.'); };
+  const result = await artifactsSystemSync({ dir: '/package' }, f.deps); // When
+  assert.equal(result.ok, true, result.error); // Then
+  assert.equal(result.effortApplied, false);
+  assert.equal(f.prompts.length, 1);
+  assert.ok(f.calls.some((call) => call[0] === 'attach'));
+});
+
+test('Given a new DS without an effort control, when syncing, then the missing control still fails before any prompt', async () => {
+  const f = fixture(); // Given
+  f.deps.applyEffortArtifacts = async () => { throw new Error('This conversation composer has no effort control.'); };
+  const result = await artifactsSystemSync({ dir: '/package' }, f.deps); // When
+  assert.equal(result.ok, false); // Then
+  assert.match(result.error, /no effort control/);
+  assert.deepEqual(f.prompts, []);
+});
+
 test('Given duplicate titles, when syncing, then ambiguity refuses before opening a page', async () => {
   const f = fixture({ systems: [{ id: ID, name: 'frontend Design System' }, { id: 'other', name: 'frontend Design System' }] });
   const result = await artifactsSystemSync({ dir: '/package' }, f.deps);

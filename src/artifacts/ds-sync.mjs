@@ -12,7 +12,7 @@ import { readAllEvents, isRealPrompt, EMPTY_SIGNATURE } from './turn.mjs';
 import { confirmSubmitted } from './generate.mjs';
 import { waitForArtifactTurn } from './generation-wait.mjs';
 import { readPackage, zipPackage, verbatimFiles, buildSyncPrompt, verifySync, syncPromptOptions, BUNDLE_LIBRARIES } from './ds-package.mjs';
-import { openNewDesignSystem, openDesignSystemChat, waitForInput, applyModelArtifacts, applyEffortArtifacts, attachFile, sendPrompt } from './composer.mjs';
+import { openNewDesignSystem, openDesignSystemChat, waitForInput, applyModelArtifacts, applyEffortArtifacts, attachFile, sendPrompt, EFFORT_CONTROL_MISSING } from './composer.mjs';
 import { artifactIdFromUrl } from './surface.mjs';
 import { readChatMessages, chatPromptCount, findWorkspaceSessionId } from './chat-turn.mjs';
 
@@ -105,7 +105,15 @@ export async function artifactsSystemSync(args = {}, overrides = {}) {
         if (!target) await deps.frameRequest(scoped, 'POST', `/api/frame/retitle/${encodeURIComponent(projectId)}`, { title });
         await deps.waitForInput(page);
         await deps.applyModelArtifacts(page, request);
-        await deps.applyEffortArtifacts(page, effort);
+        try {
+          await deps.applyEffortArtifacts(page, effort);
+        } catch (error) {
+          // An existing Design System reopens in a chat composer without an effort control (2026-11-18): its
+          // conversation keeps the effort it was created with, so the sync turn proceeds at that effort.
+          if (!target || !(error instanceof Error) || error.message !== EFFORT_CONTROL_MISSING) throw error;
+          result = { ...result, effortApplied: false };
+          progress('Composer has no effort control; the conversation keeps its own effort');
+        }
         progress('Attaching design-system package');
         await deps.attachFile(page, archive.path, path.basename(archive.path));
         let baseline = target ? deps.artifactSignature((await deps.getManifest(scoped, projectId, deps)).files) : EMPTY_SIGNATURE;

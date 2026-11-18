@@ -1,6 +1,6 @@
 {
   "name": "claude.design-mcp",
-  "version": "0.22.0",
+  "version": "0.23.0",
   "private": true,
   "packageManager": "bun@1.4.4",
   "type": "module",

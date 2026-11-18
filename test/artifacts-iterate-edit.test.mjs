@@ -63,7 +63,7 @@ test('Given no effort control and no requested effort, when iterating, then the 
 test('Given no effort control and an unreadable session effort, when iterating without an effort, then it fails before the prompt is sent', async () => {
   let sent = 0;
   const deps = iterateDeps({ applyEffortArtifacts: noEffortControl, sendPrompt: async () => { sent++; } });
-  await assert.rejects(artifactsIterate({ projectId: 'id', prompt: 'change', wait: false }, deps), /Effort "high" cannot be applied: .*runs at "unknown"/);
+  await assert.rejects(artifactsIterate({ projectId: 'id', prompt: 'change', wait: false }, deps), /Effort "extra" cannot be applied: .*runs at "unknown"/);
   assert.equal(sent, 0);
 });
 test('Given a nonunique replacement, when editing, then no iterate is invoked', async () => {
@@ -78,7 +78,7 @@ test('Given an applied replacement, when editing, then a verified result carries
   let reads = 0;
   let submitted;
   const result = await artifactsEdit({ projectId: 'id', path: 'x', edits: [{ oldString: 'a', newString: 'b' }] }, { artifactsGet: async () => ({ text: reads++ ? 'b' : 'a', version: 2 }), artifactsIterate: async (args) => { submitted = args; return { sessionId: 'cse_test' }; } });
-  // No override: the iterate defaults (Fable 5.2 / high) apply.
+  // No override: the iterate defaults (Opus 5.5 / extra) apply.
   assert.equal(submitted.effort, undefined);
   assert.equal(submitted.model, undefined);
   assert.equal(submitted.wait, true);

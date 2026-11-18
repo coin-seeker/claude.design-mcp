@@ -19,15 +19,15 @@ test('Given an effort the composer does not offer, when matching, then there is 
   assert.equal(normalizeEffort('maximum'), 'max');
 });
 
-test('Given no explicit effort, when resolving for any family, then it defaults to high', () => {
-  assert.equal(resolveEffort(parseModelRequest('opus-5.5'), undefined), 'high');
-  assert.equal(resolveEffort(parseModelRequest('sonnet'), undefined), 'high');
-  assert.equal(resolveEffort(parseModelRequest('opus'), 'extra'), 'extra');
+test('Given no explicit effort, when resolving for any family, then it defaults to extra', () => {
+  assert.equal(resolveEffort(parseModelRequest('opus-5.5'), undefined), 'extra');
+  assert.equal(resolveEffort(parseModelRequest('sonnet'), undefined), 'extra');
+  assert.equal(resolveEffort(parseModelRequest('opus'), 'high'), 'high');
 });
 
-test('Given no explicit model, when resolving, then it defaults to Fable 5.2', () => {
-  assert.deepEqual(resolveOptionalModel(undefined), { family: 'fable', version: '5.2' });
-  assert.deepEqual(resolveOptionalModel('opus-5.5'), { family: 'opus', version: '5.5' });
+test('Given no explicit model, when resolving, then it defaults to Opus 5.5', () => {
+  assert.deepEqual(resolveOptionalModel(undefined), { family: 'opus', version: '5.5' });
+  assert.deepEqual(resolveOptionalModel('fable-5.2'), { family: 'fable', version: '5.2' });
 });
 
 function pageWithoutModelButton() {

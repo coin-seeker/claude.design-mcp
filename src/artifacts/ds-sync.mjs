@@ -3,7 +3,7 @@ import { currentAccount } from '../accounts.mjs';
 import { ensureSession } from '../session.mjs';
 import { withOperationPage, withRpcPage } from '../operation-pages.mjs';
 import { resolveOptionalModel, resolveEffort } from '../model.mjs';
-import { frameRequest, frameFileUrl, ccrRequest } from './api.mjs';
+import { frameRequest, frameFileUrl, ccrRequest, ArtifactsHttpError } from './api.mjs';
 import { getManifest, projectFiles, artifactSignature, fetchFileBytes } from './manifest.mjs';
 import { artifactsSystemList } from './read-tools.mjs';
 import { updateEntry, removeEntry, readIndex } from './index-store.mjs';
@@ -22,6 +22,17 @@ const SYNC_DEPS = {
   readPackage, zipPackage, verbatimFiles, buildSyncPrompt, verifySync, openNewDesignSystem, openDesignSystemChat,
   waitForInput, applyModelArtifacts, applyEffortArtifacts, attachFile, sendPrompt, now: Date.now,
 };
+
+// A reopened Design System chat is only persisted by its first prompt (2026-11-18: the fresh conversation
+// answers 404 chat_conversation_not_found), so a missing conversation has no prompts yet.
+async function chatPromptsBefore(scoped, chatId, deps) {
+  try {
+    return chatPromptCount(await deps.readChatMessages(scoped, chatId, deps));
+  } catch (error) {
+    if (error instanceof ArtifactsHttpError && error.status === 404) return 0;
+    throw error;
+  }
+}
 
 export async function artifactsSystemSync(args = {}, overrides = {}) {
   const deps = { ...SYNC_DEPS, ...overrides };
@@ -119,7 +130,7 @@ export async function artifactsSystemSync(args = {}, overrides = {}) {
         let baseline = target ? deps.artifactSignature((await deps.getManifest(scoped, projectId, deps)).files) : EMPTY_SIGNATURE;
         let prompt = deps.buildSyncPrompt({ title, created: !target, verbatim: deps.verbatimFiles(pkg), ...syncPromptOptions(pkg) });
         for (let attempt = 0; attempt < 2; attempt++) {
-          const before = opened.surface === 'chat' ? chatPromptCount(await deps.readChatMessages(scoped, opened.chatId, deps))
+          const before = opened.surface === 'chat' ? await chatPromptsBefore(scoped, opened.chatId, deps)
             : (await deps.readAllEvents(scoped, sessionId, deps)).filter(isRealPrompt).length;
           progress(attempt ? 'Submitting one corrective sync turn' : 'Submitting design-system sync turn');
           await deps.sendPrompt(page, prompt);

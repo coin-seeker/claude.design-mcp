@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { artifactsSystemSync } from '../src/artifacts/ds-sync.mjs';
 import { openNewDesign, openNewDesignSystem, openDesignSystemChat, attachFile } from '../src/artifacts/composer.mjs';
+import { ArtifactsHttpError } from '../src/artifacts/api.mjs';
 
 const ID = '6837677f-340d-46ef-adb0-365073b3e0ff';
 const SESSION = 'cse_test';
@@ -125,6 +126,27 @@ test('Given a new DS without an effort control, when syncing, then the missing c
   const result = await artifactsSystemSync({ dir: '/package' }, f.deps); // When
   assert.equal(result.ok, false); // Then
   assert.match(result.error, /no effort control/);
+  assert.deepEqual(f.prompts, []);
+});
+
+test('Given a reopened DS chat not yet persisted, when syncing, then the first prompt counts from zero', async () => {
+  const f = fixture({ systems: [{ id: ID, name: 'frontend Design System' }] }); // Given
+  f.deps.openDesignSystemChat = async (_page, id) => ({ projectId: id, sessionId: null, surface: 'chat', chatId: 'chat-new' });
+  f.deps.readChatMessages = async () => { throw new ArtifactsHttpError(404, '/chat_conversations/chat-new', 'chat_conversation_not_found'); };
+  f.deps.findWorkspaceSessionId = async () => null;
+  const result = await artifactsSystemSync({ dir: '/package' }, f.deps); // When
+  assert.equal(result.ok, true, result.error); // Then
+  assert.deepEqual(f.counts, [0]);
+  assert.equal(f.prompts.length, 1);
+});
+
+test('Given a DS chat read failing with a server error, when syncing, then the error is reported before any prompt', async () => {
+  const f = fixture({ systems: [{ id: ID, name: 'frontend Design System' }] }); // Given
+  f.deps.openDesignSystemChat = async (_page, id) => ({ projectId: id, sessionId: null, surface: 'chat', chatId: 'chat-new' });
+  f.deps.readChatMessages = async () => { throw new ArtifactsHttpError(500, '/chat_conversations/chat-new', 'boom'); };
+  const result = await artifactsSystemSync({ dir: '/package' }, f.deps); // When
+  assert.equal(result.ok, false); // Then
+  assert.match(result.error, /HTTP 500/);
   assert.deepEqual(f.prompts, []);
 });
 

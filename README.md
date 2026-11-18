@@ -67,6 +67,7 @@ The migration progressed in these releases:
 - **0.22.0:** design-system sync accepts `verifyOnly:true` / CLI `--verify-only` to compare
   published files without opening a chat, zipping, updating the local index or publishing.
   Standalone rejects this option.
+- **0.23.2:** design-system sync counts a reopened Design System chat that is not persisted yet (404 `chat_conversation_not_found` before the first prompt) as zero prompts instead of failing.
 - **0.23.1:** design-system sync to an existing Design System proceeds when its reopened chat composer has no effort control (the conversation keeps its own effort; result `effortApplied: false`). A new Design System still requires the effort control.
 - **0.23.0:** every generation path defaults to **Opus 5.5 / extra** (was Fable 5.2 / high).
 

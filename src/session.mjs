@@ -4,7 +4,7 @@ import { mkdir } from 'node:fs/promises';
 import { chromium as playwrightChromium } from 'playwright-core';
 
 import { accountConfig, currentAccount } from './accounts.mjs';
-import { closeChrome, headlessEnabled, headlessUserAgent, readChromeMode, writeChromeMode } from './chrome-launch.mjs';
+import { closeChrome, headlessEnabled, headlessUserAgent, readChromeMode, signedInCookie, writeChromeMode } from './chrome-launch.mjs';
 import { whenIdleCloseSettled } from './idle-close.mjs';
 import { logEvent } from './log.mjs';
 import { cookieOrgExpression, omelette } from './rpc.mjs';
@@ -72,7 +72,9 @@ const BACKGROUND_ARGS = [
 
 // visible = login window; headless (default) = no window/Dock/focus; offscreen = legacy CLAUDE_DESIGN_HEADLESS=0.
 async function modeArgs(mode, userAgentImpl) {
-  if (mode === 'visible') return ['--new-window'];
+  // Nothing attaches to the login window before sign-in, so on a new profile Chrome's first-run prompt would
+  // otherwise come up instead of the login page.
+  if (mode === 'visible') return ['--no-first-run', '--no-default-browser-check', '--new-window'];
   if (mode === 'offscreen') return ['--window-position=-2400,-2400', '--window-size=1200,840', ...BACKGROUND_ARGS];
   // --screen-info replaces headless Chrome's tell-tale 800x600 screen with a laptop-sized one.
   return [
@@ -89,7 +91,9 @@ export async function launchChrome({ visible = false, fetchImpl = fetch, spawnIm
   const args = [
     `--user-data-dir=${profile}`,
     `--remote-debugging-port=${port}`,
-    '--disable-blink-features=AutomationControlled',
+    // The login window runs without it: a fixed port already leaves navigator.webdriver false, and the flag only
+    // adds Chrome's "unsupported flag" bar to the window the operator signs in on.
+    ...(mode === 'visible' ? [] : ['--disable-blink-features=AutomationControlled']),
     ...await modeArgs(mode, userAgentImpl),
     homeUrl(),
   ];
@@ -214,7 +218,7 @@ async function readyOrNull(page, timeoutMs) {
 
 export async function ensureSession({
   visible = false, force = false, fetchImpl = fetch, chromium = playwrightChromium, connect = null,
-  spawnImpl = spawn, userAgentImpl = headlessUserAgent, loginProbeMs = LOGIN_PROBE_MS,
+  spawnImpl = spawn, userAgentImpl = headlessUserAgent, loginProbeMs = LOGIN_PROBE_MS, signedInImpl = signedInCookie,
 } = {}) {
   const account = currentAccount();
   await whenIdleCloseSettled(account);
@@ -235,9 +239,19 @@ export async function ensureSession({
       : await chromium.connectOverCDP(cdpUrl, connectOptions);
     return { browser, page: await pageFromBrowser(browser) };
   };
+  // A login window gets no Playwright connection until the operator has signed in: an attached CDP client is
+  // detectable from the sign-in page, and sign-in was refused in a window that had one (2026-11-23).
+  const awaitSignIn = async (timeoutMs) => {
+    const deadline = Date.now() + timeoutMs;
+    while (!await signedInImpl(port, { fetchImpl })) {
+      if (Date.now() >= deadline) throw new NotLoggedInError(loginHelp('the login window is waiting for sign-in'));
+      await delay(2_500);
+    }
+  };
   try {
     let attached = null;
     if (await isUp()) {
+      if (await readChromeMode(profile) === 'visible') await awaitSignIn(visible ? readyTimeout() : 0);
       attached = await attach();
       // Login needs a window only when the running headless profile is not signed in.
       if (visible && headlessEnabled() && await readChromeMode(profile) === 'headless') {
@@ -249,6 +263,7 @@ export async function ensureSession({
     }
     if (!attached) {
       await launch(visible);
+      if (visible) await awaitSignIn(readyTimeout());
       attached = await attach();
     }
     const ready = await waitForReady(attached.page);

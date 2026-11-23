@@ -108,11 +108,60 @@ test('Given CLAUDE_DESIGN_HEADLESS=0, when launching, then the legacy off-screen
   assert.equal(await mode(dir), 'offscreen');
 });
 
+test('Given a login launch, when Chrome starts, then the window runs without the automation flag that headless keeps', async (t) => {
+  await profile(t, undefined);
+  const chrome = fakeChrome();
+  await launchChrome({ visible: true, fetchImpl: chrome.fetchImpl, spawnImpl: chrome.spawnImpl, userAgentImpl: async () => UA });
+  await launchChrome({ fetchImpl: chrome.fetchImpl, spawnImpl: chrome.spawnImpl, userAgentImpl: async () => UA });
+  const [login, headless] = chrome.spawns;
+  assert.ok(login.includes('--new-window'));
+  assert.ok(login.includes('--no-first-run'));
+  assert.ok(!login.some((arg) => arg.startsWith('--disable-blink-features')));
+  assert.ok(headless.includes('--disable-blink-features=AutomationControlled'));
+});
+
+test('Given a login window nobody signed in to, when a session is requested, then nothing attaches to it', async (t) => {
+  const dir = await profile(t, undefined);
+  await writeFile(join(dir, '.claude-design-chrome-mode'), 'visible\n');
+  const chrome = fakeChrome({ up: true });
+  await assert.rejects(
+    ensureSession({ force: true, ...chrome, userAgentImpl: async () => UA, signedInImpl: async () => false }),
+    { name: 'NotLoggedInError' },
+  );
+  assert.equal(chrome.browsers.length, 0);
+  assert.equal(chrome.spawns.length, 0);
+  assert.equal(await mode(dir), 'visible');
+});
+
+test('Given a fresh login window nobody signs in to, when login times out, then nothing attaches to it', async (t) => {
+  const dir = await profile(t, undefined);
+  env(t, 'CLAUDE_DESIGN_READY_TIMEOUT_MS', '0');
+  const chrome = fakeChrome();
+  await assert.rejects(
+    ensureSession({ visible: true, force: true, ...chrome, userAgentImpl: async () => UA, signedInImpl: async () => false }),
+    { name: 'NotLoggedInError' },
+  );
+  assert.ok(chrome.spawns[0].includes('--new-window'));
+  assert.equal(chrome.browsers.length, 0);
+  assert.equal(await mode(dir), 'visible');
+});
+
+test('Given a login window the operator signed in to, when any tool asks for a session, then it moves to headless', async (t) => {
+  const dir = await profile(t, undefined);
+  await writeFile(join(dir, '.claude-design-chrome-mode'), 'visible\n');
+  const chrome = fakeChrome({ up: true });
+  const session = await ensureSession({ force: true, ...chrome, userAgentImpl: async () => UA, signedInImpl: async () => true });
+  assert.equal(chrome.closes, 1);
+  assert.ok(chrome.spawns[0].includes('--headless=new'));
+  assert.equal(session.browser.index, 1);
+  assert.equal(await mode(dir), 'headless');
+});
+
 test('Given a signed-in visible login Chrome, when the session is ready, then it is replaced by headless Chrome', async (t) => {
   const dir = await profile(t, undefined);
   await writeFile(join(dir, '.claude-design-chrome-mode'), 'visible\n');
   const chrome = fakeChrome({ up: true });
-  const session = await ensureSession({ visible: true, force: true, ...chrome, userAgentImpl: async () => UA });
+  const session = await ensureSession({ visible: true, force: true, ...chrome, userAgentImpl: async () => UA, signedInImpl: async () => true });
   assert.equal(chrome.closes, 1);
   assert.equal(chrome.spawns.length, 1);
   assert.ok(chrome.spawns[0].includes('--headless=new'));
@@ -124,7 +173,7 @@ test('Given a signed-out headless Chrome, when login is requested, then it reope
   const dir = await profile(t, undefined);
   await writeFile(join(dir, '.claude-design-chrome-mode'), 'headless\n');
   const chrome = fakeChrome({ up: true, signedIn: (index) => index > 0 });
-  const session = await ensureSession({ visible: true, force: true, ...chrome, userAgentImpl: async () => UA, loginProbeMs: 0 });
+  const session = await ensureSession({ visible: true, force: true, ...chrome, userAgentImpl: async () => UA, loginProbeMs: 0, signedInImpl: async () => true });
   assert.equal(chrome.closes, 2);
   assert.ok(chrome.spawns[0].includes('--new-window'));
   assert.ok(chrome.spawns[1].includes('--headless=new'));

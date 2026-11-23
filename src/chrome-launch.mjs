@@ -66,6 +66,32 @@ export function writeChromeMode(profile, mode) {
   return writeFile(join(profile, MODE_FILE), `${mode}\n`);
 }
 
+// Asks the browser target (never a page) for cookies, so nothing is attached to the page the operator signs in on.
+// Only cookie names and domains are inspected.
+export async function signedInCookie(port, { fetchImpl = fetch, timeoutMs = 5_000 } = {}) {
+  const response = await fetchImpl(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(timeoutMs) });
+  const { webSocketDebuggerUrl } = await response.json();
+  if (typeof webSocketDebuggerUrl !== 'string') throw new Error(`Chrome on port ${port} reported no browser WebSocket URL`);
+  const socket = new WebSocket(webSocketDebuggerUrl);
+  try {
+    const cookies = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`Storage.getCookies timed out after ${timeoutMs}ms`)), timeoutMs);
+      socket.onopen = () => socket.send(JSON.stringify({ id: 1, method: 'Storage.getCookies' }));
+      socket.onerror = () => { clearTimeout(timer); reject(new Error(`Chrome CDP WebSocket failed on port ${port}`)); };
+      socket.onmessage = (event) => {
+        const message = JSON.parse(event.data);
+        if (message.id !== 1) return;
+        clearTimeout(timer);
+        if (message.error) reject(new Error(`Storage.getCookies failed: ${message.error.message}`));
+        else resolve(message.result.cookies);
+      };
+    });
+    return cookies.some((cookie) => /(^|\.)claude\.ai$/.test(cookie.domain) && cookie.name.startsWith('sessionKey'));
+  } finally {
+    socket.close();
+  }
+}
+
 // SingletonLock is a dangling symlink, so existence must be checked with lstat, not stat/existsSync.
 async function profileLocked(profile) {
   try {

@@ -173,6 +173,15 @@ test('records sync refusal on the shared MCP event path', () => {
   assert.equal(event.projectName, 'Crm');
 });
 
+test('records the requested model and effort verbatim, and null when the call names none', () => {
+  const named = buildToolEvent({ tool: 'design_create', args: { prompt: 'p', model: 'fable-5.2', effort: 'high' } }); // Given + When
+  const unnamed = buildToolEvent({ tool: 'design_iterate', args: { projectId: 'p1', prompt: 'p' } });
+  assert.equal(named.model, 'fable-5.2'); // Then
+  assert.equal(named.effort, 'high');
+  assert.equal(unnamed.model, null);
+  assert.equal(unnamed.effort, null);
+});
+
 test('summarizes sync and history results without retaining raw turn content', () => {
   const input = { tool: 'design_system_sync', args: {}, result: {
     ok: true, systemName: 'Crm', skipped: true, artifactId: 'artifact-2',

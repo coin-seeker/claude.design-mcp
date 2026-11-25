@@ -67,6 +67,7 @@ The migration progressed in these releases:
 - **0.22.0:** design-system sync accepts `verifyOnly:true` / CLI `--verify-only` to compare
   published files without opening a chat, zipping, updating the local index or publishing.
   Standalone rejects this option.
+- **0.23.4:** call history records the requested `effort` next to `model` (null when the call named none), so the dashboard can show which effort a draft was generated with.
 - **0.23.3:** the `design_login` window starts without `--disable-blink-features=AutomationControlled`, and nothing attaches to it over CDP until the profile holds a claude.ai session cookie (read from the browser target, never from the sign-in page). Sign-in was refused in a login window that had the flag and an attached client.
 - **0.23.2:** design-system sync counts a reopened Design System chat that is not persisted yet (404 `chat_conversation_not_found` before the first prompt) as zero prompts instead of failing.
 - **0.23.1:** design-system sync to an existing Design System proceeds when its reopened chat composer has no effort control (the conversation keeps its own effort; result `effortApplied: false`). A new Design System still requires the effort control.
@@ -303,7 +304,7 @@ Every `tools/call` dispatch appends exactly one JSON line to
 `~/.local/share/opencode-dashboard/claude-design-history/events.ndjsonl` (dir `0700`, file `0600`;
 override the folder with `CLAUDE_DESIGN_HISTORY_DIR`), so a prompt history survives across MCP restarts.
 A line carries `v`, `eventId`, `seq`, `ts`, `tool`, `durationMs`, `ok`, `error`, `projectId`, `projects`,
-`projectName`, `prompt` (verbatim, never truncated), `model`, `designSystem`, `withoutDesignSystem`,
+`projectName`, `prompt` (verbatim, never truncated), `model`, `effort` (requested, null when unnamed), `designSystem`, `withoutDesignSystem`,
 `withoutDesignSystemReason`, `wait`, `attemptId`, `caller`, `pullKind`, `revision`, `backend`, `sessionId`, `account`, and a whitelisted `result` summary (counts, ids, file signature, and remote update time only — **never** file
 contents, base64, or environment values). Recording is best-effort observability: a failed write only warns
 on stderr and never turns a working tool call into an error. CLI `create`, `iterate`, `check`, `pull`,

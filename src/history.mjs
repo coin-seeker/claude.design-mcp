@@ -144,6 +144,8 @@ export function buildToolEvent({ tool, args, caller = null, result = null, error
     projectName: firstText(safeArgs.name, result?.name, result?.project?.name, result?.systemName),
     prompt: text(safeArgs.prompt),
     model: text(safeArgs.model),
+    // Requested effort, verbatim like model: null means the caller named none and the default applied.
+    effort: text(safeArgs.effort),
     designSystem: text(safeArgs.designSystem),
     // The deliberate opt-out and its stated reason are part of the grounding decision, so they belong
     // in the same line as the system that would otherwise have been attached.

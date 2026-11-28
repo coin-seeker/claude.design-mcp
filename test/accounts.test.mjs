@@ -13,6 +13,7 @@ import { readPackage } from '../src/artifacts/ds-package.mjs';
 import { buildToolEvent } from '../src/history.mjs';
 import { parseSyncFlags } from '../src/cli.mjs';
 import { IMPL, ARTIFACTS_IMPL, buildTools } from '../src/tools.mjs';
+import { dispatchDeps } from './support/dispatch-deps.mjs';
 
 function env(t, key, value) {
   const previous = process.env[key];
@@ -95,9 +96,9 @@ test('Given bootstrap text with a late email, when logging into sub, then email 
   const requests = []; const prior = globalThis.fetch;
   t.after(() => { globalThis.fetch = prior; });
   globalThis.fetch = async (url) => { requests.push(url); return new Response(`{"padding":"${'x'.repeat(600)}","email_address":"sub@example.com"}`); };
-  const deps = { ensureSession: async () => ({ org: 'sub-org' }), withRpcPage: async (_session, fn) => fn({ evaluate: (fn) => fn() }) }; // Given
+  const deps = { writeAccountState: () => {}, ensureSession: async () => ({ org: 'sub-org' }), withRpcPage: async (_session, fn) => fn({ evaluate: (fn) => fn() }) }; // Given
   const result = await withAccount('sub', () => artifactsLogin({}, deps)); // When
-  assert.deepEqual(result, { loggedIn: true, email: 'sub@example.com', org: 'sub-org', account: 'sub', backend: 'artifacts' }); // Then
+  assert.deepEqual(result, { loggedIn: true, email: 'sub•••@example.com', org: 'sub-org', account: 'sub', backend: 'artifacts' }); // Then
   assert.deepEqual(requests, ['/api/bootstrap']);
 });
 
@@ -131,7 +132,7 @@ for (const name of ['design_create', 'design_iterate', 'design_preview', 'design
     const prior = ARTIFACTS_IMPL[name]; t.after(() => { ARTIFACTS_IMPL[name] = prior; });
     const expected = { projectId: 'sub', backend: 'artifacts' };
     ARTIFACTS_IMPL[name] = async () => { assert.equal(currentAccount(), 'sub'); return expected; }; // Given
-    const result = await IMPL[name]({ account: 'sub' }); // When
+    const result = await IMPL[name]({ account: 'sub' }, dispatchDeps); // When
     assert.equal(result, expected); // Then
     assert.equal(Object.hasOwn(result, 'account'), false);
   });
@@ -153,7 +154,7 @@ test('Given standalone sub, when dispatching, then rejection happens before any 
 test('Given both backend catalogs, when advertising tools, then every optional account is an open string', () => {
   for (const backend of ['artifacts', 'standalone']) { // Given
     const tools = buildTools(backend); // When
-    assert.equal(tools.length, 16); // Then
+    assert.equal(tools.length, 17); // Then
     for (const tool of tools) {
       assert.equal(tool.inputSchema.properties.account.type, 'string');
       assert.equal(tool.inputSchema.properties.account.enum, undefined);

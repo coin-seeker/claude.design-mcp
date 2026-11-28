@@ -8,10 +8,11 @@ import { getManifest, resolveFilePath, fetchFileBytes } from './manifest.mjs';
 import { listDesigns, withDesignDetails, resolveSessionId, toIso } from './listing.mjs';
 import { currentAccount } from '../accounts.mjs';
 import { readChatMessages, chatConversation, chatLastMessageRole } from './chat-turn.mjs';
+import { maskEmail, writeAccountState } from '../account-state.mjs';
 
 const READ_DEPS = {
   ensureSession, withRpcPage, frameRequest, ccrRequest, resolveTypeSlugs, readIndex, removeEntry,
-  getManifest, fetchFileBytes, listDesigns, withDesignDetails, resolveSessionId, readAllEvents, readChatMessages, delay, now: Date.now,
+  getManifest, fetchFileBytes, listDesigns, withDesignDetails, resolveSessionId, readAllEvents, readChatMessages, delay, now: Date.now, writeAccountState,
 };
 
 function requireString(value, name) {
@@ -129,9 +130,9 @@ export async function artifactsDelete(args = {}, overrides = {}) {
   });
 }
 
-export async function artifactsLogin(_args = {}, overrides = {}) {
+export async function artifactsLogin(args = {}, overrides = {}) {
   const deps = { ...READ_DEPS, ...overrides };
-  const deadline = deps.now() + 180_000;
+  const deadline = deps.now() + Math.max(30, Math.min(290, Number(args.timeoutSec) || 180)) * 1000;
   let last = null;
   while (deps.now() < deadline) {
     try {
@@ -141,7 +142,9 @@ export async function artifactsLogin(_args = {}, overrides = {}) {
         if (!response.ok) throw new Error(`bootstrap HTTP ${response.status}`);
         return /"email_address":"([^"]+)"/.exec(await response.text())?.[1] ?? null;
       }));
-      return { loggedIn: true, email, org: session.org, account: currentAccount(), backend: 'artifacts' };
+      const emailMasked = maskEmail(email);
+      deps.writeAccountState(currentAccount(), { loggedIn: true, emailMasked, checkedAt: new Date(deps.now()).toISOString() });
+      return { loggedIn: true, email: emailMasked, org: session.org, account: currentAccount(), backend: 'artifacts' };
     } catch (error) {
       if (!(error instanceof Error)) throw error;
       last = error;

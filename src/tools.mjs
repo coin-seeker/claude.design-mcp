@@ -13,6 +13,10 @@ import { artifactsUsage } from './artifacts/usage.mjs';
 import { withAccount } from './accounts.mjs';
 import { beginActivity, endActivity } from './idle-close.mjs';
 import { resolveAccountFor } from './account-routing.mjs';
+import { artifactsAccounts } from './artifacts/account-status.mjs';
+import { selectAccount } from './artifacts/account-select.mjs';
+import { afterDispatch, needsAutoAccount, turnsFor } from './dispatch-hooks.mjs';
+import { maskEmail } from './account-state.mjs';
 
 export { resolveAccountFor } from './account-routing.mjs';
 
@@ -35,33 +39,48 @@ export const ARTIFACTS_IMPL = {
   design_get: artifactsGet, design_status: artifactsStatus, design_check: artifactsCheck,
   design_edit: artifactsEdit, design_delete: artifactsDelete, design_variants: artifactsVariants,
   design_system_sync: artifactsSystemSync, design_system_list: artifactsSystemList, design_history: artifactsHistory,
-  design_usage: artifactsUsage,
+  design_usage: artifactsUsage, design_accounts: artifactsAccounts,
 };
 
 export const IMPL = Object.fromEntries(Object.keys(STANDALONE_IMPL).map((name) => [name,
   (args = {}, deps) => {
     const backend = designBackend();
-    const account = resolveAccountFor(name, args, deps);
-    if (backend === 'standalone' && account !== 'main') throw new Error(`${account} account requires the artifacts backend`);
-    return withAccount(account, async () => {
+    const execute = (account, selection) => withAccount(account, async () => {
       // In-flight calls keep the account's session Chrome from being idle-closed.
       beginActivity(account);
       try {
-        const result = await (backend === 'artifacts' ? ARTIFACTS_IMPL : STANDALONE_IMPL)[name](args, deps);
+        const effectiveArgs = selection ? { ...args, account } : args;
+        const result = await (backend === 'artifacts' ? ARTIFACTS_IMPL : STANDALONE_IMPL)[name](effectiveArgs, deps);
+        if (backend === 'artifacts') await (deps?.afterDispatch ?? afterDispatch)(name, effectiveArgs, result, account, deps);
         if (backend === 'standalone') {
           if (name === 'design_list' || name === 'design_system_list') return result.map((item) => ({ ...item, account }));
-          if (['design_login', 'design_status', 'design_system_sync'].includes(name)) return { ...result, account };
+          if (name === 'design_login') return { ...result, email: maskEmail(result.email), account };
+          if (['design_status', 'design_system_sync'].includes(name)) return { ...result, account };
         }
-        return result;
+        return selection ? { ...result, account, accountSelection: selection } : result;
+      } catch (cause) {
+        if (!selection) throw cause;
+        const skipped = selection.skipped.map((item) => `${item.account}(${item.blocked.join('; ')})`).join(', ') || 'none';
+        const error = new Error(`[account auto-selected: ${account}; skipped: ${skipped}] ${cause?.message ?? cause}`, { cause });
+        error.account = account;
+        throw error;
       } finally {
         endActivity(account);
       }
     });
+    if (needsAutoAccount(name, args, backend)) {
+      return Promise.resolve().then(() => (deps?.selectAccount ?? selectAccount)({ model: args.model, turns: turnsFor(name, args) }))
+        .then((selection) => execute(selection.account, selection));
+    }
+    const account = resolveAccountFor(name, args, deps);
+    if (backend === 'standalone' && account !== 'main') throw new Error(`${account} account requires the artifacts backend`);
+    return execute(account);
   },
 ]));
 
 const ARTIFACTS_DESCRIPTIONS = {
-  design_login: 'Open Chrome for Design login; report account.',
+  design_login: 'Open Chrome for Design login; report masked account email. timeoutSec: 30–290 seconds (default 180).',
+  design_accounts: 'Account login sessions, cookie expiry metadata, publish and session quotas, block reasons and recommended account. refresh:true permits headless launch; visible login windows are never attached. No cookies or raw emails returned.',
   design_list: 'List artifacts. details/detailsFor add scoped file stats. Background API.',
   design_create: 'Create/reuse artifact; fresh forces new. Require designSystem XOR withoutDesignSystem:true. attachments uploads local files with the first prompt. wait:false is async.',
   design_iterate: 'Follow-up prompt; designSystem reselects if picker exists. wait:false submits async.',
@@ -80,7 +99,7 @@ const ARTIFACTS_DESCRIPTIONS = {
 };
 
 const ARTIFACTS_PROPERTIES = {
-  account: 'Default main. Other accounts (sub or added) only on request, or when design_usage shows main short of publishes for the planned work; design_login with a new name adds one.',
+  account: 'design_create / design_variants without projectId: omit to auto-pick (main first; skips accounts over publish/5h/weekly/Fable thresholds set in the dashboard). Explicit account bypasses auto-selection checks. Other tools default to main or the project account; design_accounts / design_usage omit to list all accounts. design_login with a new name adds one.',
   effort: 'low|medium|high|extra|max; default extra; xhigh=extra.',
   model: 'Default opus-5.5.',
 };

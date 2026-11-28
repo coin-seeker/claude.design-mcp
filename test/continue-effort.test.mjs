@@ -6,6 +6,7 @@ import { checkDesign } from '../src/check.mjs';
 import { STANDALONE_IMPL as IMPL } from '../src/tools.mjs';
 import { projectEffort, rememberProjectEffort } from '../src/model.mjs';
 import { tryAnswerQuestions } from '../src/turn.mjs';
+import { dispatchDeps } from './support/dispatch-deps.mjs';
 
 const CHAT_URL = 'https://claude.ai/api/omelette.v1.Omelette/Chat';
 
@@ -71,6 +72,7 @@ test('Given an interrupted turn, when design_check resumes it, then the effort i
 test('Given no explicit effort, when creating and iterating, then the default extra is required and remembered', async () => {
   const applied = [];
   const deps = {
+    ...dispatchDeps,
     ensureSession: async () => ({ org: 'org' }),
     withOperationPage: async (_session, fn) => fn({}),
     findOrCreateProject: async () => ({ projectId: 'p-default', reused: false }),

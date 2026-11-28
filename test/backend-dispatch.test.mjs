@@ -6,6 +6,7 @@ import path from 'node:path';
 import { IMPL, ARTIFACTS_IMPL, STANDALONE_IMPL, buildTools } from '../src/tools.mjs';
 import { probePage } from '../src/session.mjs';
 import { buildToolEvent, snapshotForToolCall } from '../src/history.mjs';
+import { dispatchDeps } from './support/dispatch-deps.mjs';
 
 for (const backend of [undefined, 'standalone']) test(`routes to ${backend ?? 'artifacts'} when that backend is selected`, async () => {
   // Given
@@ -133,4 +134,73 @@ test('Given a failed call, when building its history event, then backend and ses
   assert.equal(event.ok, false);
   assert.equal(event.backend, null);
   assert.equal(event.sessionId, null);
+});
+
+function stubTool(t, name, fn) {
+  const previous = ARTIFACTS_IMPL[name];
+  ARTIFACTS_IMPL[name] = fn;
+  t.after(() => { ARTIFACTS_IMPL[name] = previous; });
+}
+test('Given no account, when creating, then selection runs once and annotates the result', async (t) => {
+  stubTool(t, 'design_create', async () => ({ ok: true }));
+  const calls = [];
+  const result = await IMPL.design_create({}, { ...dispatchDeps, selectAccount: async (args) => {
+    calls.push(args); return { auto: true, account: 'sub', skipped: [{ account: 'main', blocked: ['weekly 100%'] }] };
+  } });
+  assert.deepEqual(calls, [{ model: undefined, turns: 1 }]);
+  assert.equal(result.account, 'sub');
+  assert.deepEqual(result.accountSelection, { auto: true, account: 'sub', skipped: [{ account: 'main', blocked: ['weekly 100%'] }] });
+});
+for (const args of [{ account: 'sub' }, { projectId: 'id' }]) {
+  test(`Given pinned routing ${JSON.stringify(args)}, when creating, then auto selection is skipped`, async (t) => {
+    stubTool(t, 'design_create', async () => ({ ok: true }));
+    const result = await IMPL.design_create(args, { ...dispatchDeps, readIndex: () => ({ byArtifact: {} }), selectAccount: () => assert.fail('selection must not run') });
+    assert.deepEqual(result, { ok: true });
+  });
+}
+test('Given selected account failure, when creating, then prefix and error account are preserved', async (t) => {
+  stubTool(t, 'design_create', async () => { throw new Error('inner'); });
+  await assert.rejects(IMPL.design_create({}, dispatchDeps), (error) => {
+    assert.equal(error.account, 'main');
+    assert.equal(error.message, '[account auto-selected: main; skipped: none] inner');
+    return true;
+  });
+});
+test('Given terminal check, when dispatched, then the injected recount hook runs for its account', async (t) => {
+  stubTool(t, 'design_check', async () => ({ status: 'done' }));
+  const accounts = [];
+  await IMPL.design_check({ account: 'sub' }, { ...dispatchDeps, scheduleRecount: (account) => accounts.push(account) });
+  assert.deepEqual(accounts, ['sub']);
+});
+test('Given a custom post-dispatch hook, when dispatched, then the entire hook is injectable', async (t) => {
+  stubTool(t, 'design_edit', async () => ({ ok: true }));
+  let called = false;
+  await IMPL.design_edit({ account: 'main' }, { ...dispatchDeps, afterDispatch: () => { called = true; } });
+  assert.equal(called, true);
+});
+test('Given unknown explicit account, when dispatching, then resolution still throws synchronously', () => {
+  assert.throws(() => IMPL.design_create({ account: 'missing' }, dispatchDeps), /Unknown account/);
+});
+test('Given variants above the cap, when dispatched, then quota receives the generator turn count', async (t) => {
+  stubTool(t, 'design_variants', async () => ({ count: 4 }));
+  const selections = [];
+  const out = await IMPL.design_variants({ count: 20, model: 'fable' }, { ...dispatchDeps, selectAccount: async (args) => {
+    selections.push(args); return { auto: true, account: 'main', skipped: [] };
+  } });
+  assert.deepEqual(selections, [{ model: 'fable', turns: 4 }]);
+  assert.equal(out.account, 'main');
+});
+test('Given skipped main and selected sub failure, when dispatched, then reasons and selected account survive', async (t) => {
+  stubTool(t, 'design_create', async () => { throw new Error('inner'); });
+  await assert.rejects(IMPL.design_create({}, { ...dispatchDeps, selectAccount: async () => ({
+    auto: true, account: 'sub', skipped: [{ account: 'main', blocked: ['weekly 100%', 'publish 95%'] }],
+  }) }), (error) => {
+    assert.equal(error.account, 'sub');
+    assert.equal(error.message, '[account auto-selected: sub; skipped: main(weekly 100%; publish 95%)] inner');
+    return true;
+  });
+});
+test('Given handler failure, when dispatched, then post-dispatch hooks never run', async (t) => {
+  stubTool(t, 'design_edit', async () => { throw new Error('inner'); });
+  await assert.rejects(IMPL.design_edit({ account: 'main' }, { ...dispatchDeps, afterDispatch: () => assert.fail('must not run') }), /inner/);
 });

@@ -3,11 +3,13 @@ import assert from 'node:assert/strict';
 import { STANDALONE_IMPL as IMPL } from '../src/tools.mjs';
 import { listDesignSystems } from '../src/list-systems.mjs';
 import { writeProjectTextFile } from '../src/project-file.mjs';
+import { dispatchDeps } from './support/dispatch-deps.mjs';
 
 test('Given injected read dependencies, when invoking eight tools, then only RPC page is used', async () => {
   const session = { page: {}, org: 'org' };
   let rpcCalls = 0;
   const deps = {
+    ...dispatchDeps,
     ensureSession: async () => session,
     withOperationPage: () => { throw Error('visible page opened'); },
     withRpcPage: async (_session, fn) => { rpcCalls++; return fn(session.page); },
@@ -43,6 +45,7 @@ test('Given project text mutation, when calling WriteFiles, then RPC page is use
 test('Given composer calls, when creating and iterating, then operation page remains their dependency', async () => {
   let pages = 0;
   const deps = {
+    ...dispatchDeps,
     ensureSession: async () => ({ org: 'org' }),
     withOperationPage: async (session, fn) => { pages++; return fn({}); },
     findOrCreateProject: async () => ({ projectId: 'id', reused: false }),

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildToolEvent } from '../src/history.mjs';
+import './support/dispatch-deps.mjs';
 
 // Only the external Claude operation is replaced; event normalization stays real.
 function fixture(tool, result = { projectId: 'project-1' }, env = {}) {
@@ -198,4 +199,23 @@ test('collects repeated --attach flags into an attachments array for create', as
   await runCliCommand(['create', 'p', 'n', '--without-design-system', '--attach', '/x.png', '--attach', '/y.png'], f.deps); // When
   assert.deepEqual(f.calls[0].attachments, ['/x.png', '/y.png']); // Then
   assert.equal(f.calls[0].withoutDesignSystem, true);
+});
+
+for (const fails of [false, true]) test(`Given auto-selected sub ${fails ? 'failure' : 'success'}, when CLI records, then history uses sub`, async () => {
+  const { runCliCommand } = await import('../src/cli-run.mjs');
+  const f = fixture('design_create', { account: 'sub' });
+  if (fails) f.deps.IMPL.design_create = async () => { throw Object.assign(new Error('selected failure'), { account: 'sub' }); };
+  if (fails) await assert.rejects(runCliCommand(['create', 'p'], f.deps), /selected failure/);
+  else await runCliCommand(['create', 'p'], f.deps);
+  assert.equal(f.events[0].account, 'sub');
+});
+for (const fails of [false, true]) test(`Given auto-selected sub ${fails ? 'failure' : 'success'}, when stdio records, then history uses sub`, async () => {
+  const { handle } = await import('../src/server.mjs');
+  const records = [];
+  await handle({ id: 1, method: 'tools/call', params: { name: 'design_create', arguments: {} } }, {
+    IMPL: { design_create: async () => { if (fails) throw Object.assign(new Error('selected failure'), { account: 'sub' }); return { account: 'sub' }; } },
+    resolveAccountFor: () => 'main', send: () => {}, snapshotForToolCall: () => null,
+    recordToolCall: (record) => records.push(record),
+  });
+  assert.equal(records[0].account, 'sub');
 });

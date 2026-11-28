@@ -5,6 +5,7 @@ import * as helpers from '../src/helpers.mjs';
 import * as check from '../src/check.mjs';
 import { readdir, readFile } from 'node:fs/promises';
 import { STANDALONE_IMPL as IMPL } from '../src/tools.mjs';
+import { dispatchDeps } from './support/dispatch-deps.mjs';
 
 test('Given question and interruption messages, when classifying UI need, then only unfinished assistant turns require it', () => {
   const cases = [
@@ -50,6 +51,7 @@ function checkDeps(message, entries) {
   let rpcCalls = 0;
   let uiCalls = 0;
   const deps = {
+    ...dispatchDeps,
     ensureSession: async () => session,
     hasHeldProjectPage: () => false,
     withRpcPage: async (_session, fn) => { rpcCalls++; return fn(session.page); },

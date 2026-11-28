@@ -109,9 +109,11 @@ export async function runCliCommand(argv, deps) {
     }
     if (recording) account = (deps.resolveAccountFor ?? resolveAccountFor)(tool, args);
     result = await IMPL[dispatchTool](args);
+    account = result?.account ?? account;
     stdoutLines.push(JSON.stringify(result, null, 2));
     return { exitCode: 0, stdoutLines };
   } catch (caught) {
+    account = caught?.account ?? account;
     error = caught;
     throw caught;
   } finally {

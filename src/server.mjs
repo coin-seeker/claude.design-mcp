@@ -47,8 +47,10 @@ export async function handle(message, overrides = {}) {
     try {
       account = deps.resolveAccountFor(params.name, rest);
       const result = await fn(rest);
+      account = result?.account ?? account;
       outcome = { result, text: JSON.stringify(result, null, 2) };
     } catch (error) {
+      account = error?.account ?? account;
       outcome = { error };
     }
     const durationMs = Date.now() - startedAt; // measured before the snapshot: copying is not tool time

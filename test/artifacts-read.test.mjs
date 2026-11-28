@@ -20,6 +20,7 @@ const files = [
 const manifest = { ver: 'v1', assetToken: 'token', title: 'Title', updatedAt: '2026-10-09T14:00:00.000Z', files };
 const scoped = { page: {}, org: 'test-org' };
 const baseDeps = {
+  writeAccountState: () => {},
   ensureSession: async () => scoped,
   withRpcPage: async (_session, fn) => fn(scoped.page),
   resolveTypeSlugs: async () => ({ design: 'design', designSystem: 'ds' }),

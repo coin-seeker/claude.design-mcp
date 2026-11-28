@@ -1,7 +1,7 @@
 import { sanitizeName } from './helpers.mjs';
 import { resolveOptionalModel } from './model.mjs';
 
-const VARIANTS_MAX_COUNT = 4;
+export const VARIANTS_MAX_COUNT = 4;
 const VARIANTS_MAX_CONCURRENCY = 3;
 const AXIS_HINTS = {
   layout: 'Vary the LAYOUT: use a distinctly different page structure, grid, and content arrangement from the other variants.',

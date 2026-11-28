@@ -51,7 +51,10 @@ export async function probeAccount(account, options = {}, overrides = {}) {
           state.loggedIn = true;
           await deps.withRpcPage(session, async (page) => {
             const scoped = { ...session, page };
-            state.session = await deps.readSessionQuota(scoped).catch(() => null);
+            state.session = await deps.readSessionQuota(scoped).catch((cause) => {
+              if (cause instanceof NotLoggedInError) throw cause;
+              return null;
+            });
             if (!state.emailMasked) state.emailMasked = bootstrapEmail(await deps.designApiRequest(scoped, 'GET', '/api/bootstrap'));
           });
           stale = false;

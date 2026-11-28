@@ -82,3 +82,10 @@ test('Given auto selection disabled, when selecting, then no quota probes occur'
   assert.deepEqual(await selectAccount({}, d), { auto: true, account: 'main', skipped: [] });
   assert.deepEqual(d.probed, []);
 });
+test('Given visible login window, when selecting, then usage must remain cache-only', async () => {
+  const d = selectionDeps();
+  d.probeAccount = async () => ({ ...status(), loginWindowOpen: true });
+  const usage = d.artifactsUsage;
+  d.artifactsUsage = async (args) => { assert.equal(args.cacheOnly, true); return usage(args); };
+  assert.equal((await selectAccount({}, d)).account, 'main');
+});

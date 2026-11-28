@@ -55,6 +55,12 @@ test('Given stale cookie rejected by API, when probing, then logged out blocks s
   assert.equal(out.loggedIn, false);
   assert.ok(out.blocked.includes('not logged in'));
 });
+test('Given quota API rejects authentication, when probing, then it is logged out rather than quota unknown', async () => {
+  const d = deps({ readSessionQuota: async () => { throw new NotLoggedInError('expired'); } });
+  const out = await probeAccount('main', { refresh: true }, d);
+  assert.equal(out.loggedIn, false);
+  assert.ok(out.blocked.includes('not logged in'));
+});
 test('Given CDP down with explicit refresh, when probing, then headless launches and cached email avoids bootstrap', async () => {
   const d = deps({ fetchImpl: async () => ({ ok: false }), readAccountState: () => ({ emailMasked: 'abc•••@example.com' }),
     designApiRequest: async () => { throw new Error('must not fetch'); } });

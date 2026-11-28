@@ -49,7 +49,8 @@ export async function selectAccount({ model, turns = 1 } = {}, overrides = {}) {
   const skipped = [];
   for (const account of deps.listAccounts()) {
     const status = await deps.probeAccount(account, { refresh: true, explicit: true, family }, deps);
-    const usage = await deps.artifactsUsage({ account });
+    const usage = await deps.artifactsUsage({ account,
+      ...(status.loginWindowOpen || status.loggedIn === false ? { cacheOnly: true } : {}) });
     const publish = usage.accounts.find((item) => item.account === account);
     const blocked = blockedReasons({ ...status, publish: { ...publish, limit: usage.limit, resetsAt: usage.resetsAt } }, { family, turns }, config.thresholds);
     if (!blocked.length) return { auto: true, account, skipped };

@@ -95,7 +95,7 @@ Typical skill-driven flow:
 4. Review locally, then `design_iterate({projectId, prompt, wait:false})`, check and
    default-pull again. This is the skill policy; raw MCP create/iterate default to `wait:true`.
 
-Use a non-main `account` (`sub` or an added one) only when explicitly requested; omit it otherwise. Subsequent
+Omit `account` on new artifacts creates/variants to auto-select a quota-safe account (main first). Subsequent
 project-id calls inherit the indexed account, while name-based calls need an explicit
 account for non-main accounts. Defaults are **Opus 5.5 / extra**. Generation consumes usage;
 `design_edit` also runs a turn rather than a free file-write RPC, and sync consumes
@@ -159,10 +159,11 @@ The local artifact/session index is
 `CLAUDE_DESIGN_STATE_DIR`. It records names, sessions and submission baselines; writes
 are atomic with private directory/file permissions (`0700`/`0600`).
 
-## Accounts
+## Accounts & auto-selection
 
-Every tool accepts optional `account` (string). Main is the default; use any other
-account only when the user explicitly asks. Non-main accounts require the artifacts
+Every tool accepts optional `account` (string). New `design_create` / `design_variants`
+requests without `account` or `projectId` auto-select an account. Other project tools
+default to main or the indexed project's account. Non-main accounts require the artifacts
 backend: standalone rejects them with `<name> account requires the artifacts backend`.
 
 | Account | Chrome profile | CDP port | Overrides |
@@ -186,12 +187,63 @@ account. Resolution is explicit `account` > the `projectId` index entry's accoun
 main. Old entries without an account belong to main. Thus `design_pull({projectId})`
 automatically follows a sub artifact created by this server. Name reuse is scoped to
 the selected account; **name-based pull/preview resolve to main unless account is
-given**. Use `design_login({account:"<name>"})` to report that account's email and org.
+given**. Use `design_login({account:"<name>", timeoutSec:180})` to report that account's
+masked email and org. Login timeout is clamped to 30–290 seconds.
 
-`design_create`, `design_iterate`, `design_preview`, `design_variants`, `design_pull`
-and `design_check` keep their existing result shapes. Account is recorded at the top
+Explicitly routed calls keep their existing result shapes. Auto-selected create/variants
+results add `account` and `accountSelection: {auto:true, account, skipped:[{account,blocked}]}`.
+Account is recorded at the top
 level of history, after `sessionId`, and appears in login/status/sync results and each
 design/design-system list item.
+
+### Login status, quota and selection (0.24.0)
+
+`design_accounts({account?, refresh?, model?})` reports `checkedAt`, the requested model
+(default `opus-5.5`), resolved `thresholds` (including `autoSelect`), `recommended` and
+`accounts`. Each account includes `chromeRunning`, `loginWindowOpen`, nullable `loggedIn`,
+`expiresAt`, `emailMasked` (`abc•••@domain`), `tier`, `session`, `publish`, `blocked`,
+`checkedAt`, `stale` and an optional `error`. `recommended` is the first registered account
+with no block reasons, or null. Cookie values and raw emails are never returned or stored.
+Last-known state is persisted privately in `<state dir>/account-status.json` (0600).
+
+`session` has nullable `fiveHourPct`, `fiveHourResetsAt`, `weeklyPct`, `weeklyResetsAt`,
+`fableWeeklyPct`, `fableWeeklyResetsAt`, `tier`, plus `checkedAt`. `publish` has `publishes`,
+`remaining`, `limit`, `limitHit`, `checkedAt`, `stale`. A passive poll never launches a stopped
+Chrome: it returns stale cached state. `refresh:true` or an explicit account permits
+headless launch. An existing visible login window is checked only through browser-target
+cookie metadata, never a page attachment or a session/usage launch.
+
+Selection reads `claudeDesign` from `CLAUDE_DESIGN_SELECTION_CONFIG`, otherwise
+`${XDG_DATA_HOME:-~/.local/share}/opencode-dashboard/auto-switch.json`:
+
+```json
+{"claudeDesign":{"autoSelect":true,"thresholds":{"publishPct":95,"fiveHourPct":95,"weeklyPct":95,"fableWeeklyPct":95}}}
+```
+
+Each missing/invalid field independently falls back to the default above. Thresholds are
+integers from 1 to 100. Accounts are checked lazily, main first. Logged-out accounts block;
+publish blocks on `limitHit`, utilization at/above the threshold, or fewer than `turns*10`
+remaining publishes. Weekly and non-null 5-hour utilization at/above their thresholds block
+every model. The Fable weekly threshold applies only to Fable. Reasons include measurements,
+thresholds and reset times. Unknown quota on a logged-in account is a `quota unknown` note,
+not a block. Variants reserve their clamped count (default 3, maximum 4); creates reserve 1.
+
+If none qualifies, the error is:
+
+```text
+No Claude Design account is available for <family>: main — <reasons joined "; ">; sub — <…>. Publish limits reset at <resetsAt> (09:00 KST); thresholds are set in the dashboard auto-switch settings.
+```
+
+`autoSelect:false` uses main with no probes. Explicit `account` bypasses selection checks.
+Existing-project iterate/edit/check routing is unchanged. Later auto-selected failures are
+prefixed `[account auto-selected: <name>; skipped: <a(reasons)…|none>] ` and history still
+records the selected account. No call migrates a project between accounts.
+
+`design_usage` now counts chat-surface `publish_files` / `copy_file` as well as Cowork
+`Artifact` publishes, deduping shared sessions account-wide. Each account entry adds
+`session` and opus-family `blocked` reasons. Mutations dirty the usage cache; terminal
+checks and waited create/iterate calls queue a recount (at most one running and one queued
+per account). Normal usage reads retain the five-minute TTL, but dirty entries recount.
 
 Sync a package to another account with `node src/server.mjs sync <dir> --account <name>` or
 `design_system_sync({dir:"<dir>", account:"<name>"})`. Main keeps the existing

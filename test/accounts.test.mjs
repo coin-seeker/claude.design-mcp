@@ -61,20 +61,21 @@ test('Given cached sessions for both accounts, when reusing and disconnecting ma
   env(t, 'CLAUDE_DESIGN_BACKEND', 'artifacts');
   env(t, 'CLAUDE_DESIGN_CDP_PORT', undefined); env(t, 'CLAUDE_DESIGN_SUB_CDP_PORT', undefined);
   env(t, 'CLAUDE_DESIGN_PROFILE', await directory(t)); env(t, 'CLAUDE_DESIGN_SUB_PROFILE', await directory(t));
-  const urls = [], browsers = [];
-  const deps = { fetchImpl: async () => Response.json({}), connect: async (url) => {
+  const urls = [], browsers = new Map();
+  const subAttached = Promise.withResolvers();
+  const deps = { fetchImpl: async (url) => { if (url.includes(':9377/')) await subAttached.promise; return Response.json({}); }, connect: async (url) => {
     urls.push(url);
     const page = { url: () => 'https://claude.ai/', evaluate: async (fn) => typeof fn === 'string' ? 'org' : { status: 200, json: {} } };
     const browser = Object.assign(new EventEmitter(), { contexts: () => [{ pages: () => [page] }], isConnected: () => true });
-    browsers.push(browser); return browser;
+    browsers.set(url, browser); if (url.endsWith(':9378')) subAttached.resolve(); return browser;
   } };
   t.after(() => browsers.forEach((browser) => browser.emit('disconnected'))); // Given
   const sessions = await Promise.all(['main', 'sub'].map((account) => withAccount(account, () => ensureSession({ ...deps, force: true }))));
-  browsers[0].emit('disconnected');
+  browsers.get('http://127.0.0.1:9377').emit('disconnected');
   const reused = await withAccount('sub', () => ensureSession(deps)); // When
   assert.equal(reused, sessions[1]); // Then
   assert.notEqual(sessions[0], sessions[1]);
-  assert.deepEqual(urls, ['http://127.0.0.1:9377', 'http://127.0.0.1:9378']);
+  assert.deepEqual(urls.toSorted(), ['http://127.0.0.1:9377', 'http://127.0.0.1:9378']);
 });
 
 test('Given same-name entries in both accounts, when updating and reusing, then names are isolated and legacy belongs to main', async (t) => {

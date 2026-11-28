@@ -72,6 +72,13 @@ test('Given blocked main, when listing accounts, then recommendation is sub in c
   assert.equal(out.model, 'opus-5.5');
   assert.deepEqual(out.thresholds, { autoSelect: true, ...thresholds });
 });
+test('Given auto-select switched off, when listing accounts, then recommendation is main like design_create', async () => {
+  const d = deps({ readSelectionConfig: () => ({ autoSelect: false, thresholds }),
+    probeAccount: async (account) => ({ account, blocked: account === 'main' ? ['weekly 100%'] : [] }) });
+  const out = await artifactsAccounts({}, d);
+  assert.equal(out.recommended, 'main');
+  assert.deepEqual(out.accounts.find((item) => item.account === 'main').blocked, ['weekly 100%']);
+});
 test('Given stale cookie rejected by API, when probing, then logged out blocks selection', async () => {
   const d = deps({ ensureSession: async () => { throw new NotLoggedInError('expired'); } });
   const out = await probeAccount('main', { refresh: true }, d);

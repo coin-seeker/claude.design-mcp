@@ -2,6 +2,9 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { resolveOptionalModel } from '../model.mjs';
+import { listAccounts } from '../accounts.mjs';
+import { probeAccount } from './account-status.mjs';
+import { artifactsUsage, utcDay } from './usage.mjs';
 
 const DEFAULT_THRESHOLDS = { publishPct: 95, fiveHourPct: 95, weeklyPct: 95, fableWeeklyPct: 95 };
 
@@ -36,4 +39,22 @@ export function blockedReasons(status, { family, turns }, thresholds) {
     if (typeof value === 'number' && value >= threshold) reasons.push(`${label} ${value}% (threshold ${threshold}%); resets at ${reset ?? 'unknown'}`);
   }
   return reasons;
+}
+
+export async function selectAccount({ model, turns = 1 } = {}, overrides = {}) {
+  const deps = { readSelectionConfig, listAccounts, probeAccount, artifactsUsage, now: Date.now, ...overrides };
+  const config = deps.readSelectionConfig();
+  if (!config.autoSelect) return { auto: true, account: 'main', skipped: [] };
+  const family = familyOf(model);
+  const skipped = [];
+  for (const account of deps.listAccounts()) {
+    const status = await deps.probeAccount(account, { refresh: true, explicit: true, family }, deps);
+    const usage = await deps.artifactsUsage({ account });
+    const publish = usage.accounts.find((item) => item.account === account);
+    const blocked = blockedReasons({ ...status, publish: { ...publish, limit: usage.limit, resetsAt: usage.resetsAt } }, { family, turns }, config.thresholds);
+    if (!blocked.length) return { auto: true, account, skipped };
+    skipped.push({ account, blocked });
+  }
+  const reasons = skipped.map(({ account, blocked }) => `${account} — ${blocked.join('; ')}`).join('; ');
+  throw new Error(`No Claude Design account is available for ${family}: ${reasons}. Publish limits reset at ${utcDay(deps.now()).resetsAt} (09:00 KST); thresholds are set in the dashboard auto-switch settings.`);
 }

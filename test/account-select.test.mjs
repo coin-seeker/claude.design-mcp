@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { blockedReasons, familyOf, readSelectionConfig } from '../src/artifacts/account-select.mjs';
+import { blockedReasons, familyOf, readSelectionConfig, selectAccount } from '../src/artifacts/account-select.mjs';
 
 const thresholds = { publishPct: 95, fiveHourPct: 95, weeklyPct: 95, fableWeeklyPct: 95 };
 const reset = '2026-12-01T00:00:00Z';
@@ -44,4 +44,41 @@ test('Given model inputs, when resolving family, then default and validation mat
   assert.equal(familyOf(), 'opus');
   assert.equal(familyOf('fable'), 'fable');
   assert.throws(() => familyOf('bogus'), /Unknown model/);
+});
+
+function selectionDeps(sessions = {}) {
+  const probed = [];
+  return { probed, readSelectionConfig: () => ({ autoSelect: true, thresholds }), listAccounts: () => ['main', 'sub', 'sub2'],
+    probeAccount: async (account, options) => { probed.push(account); assert.equal(options.refresh, true); return status({ session: sessions[account] ?? null }); },
+    artifactsUsage: async ({ account }) => ({ limit: 200, resetsAt: reset, accounts: [{ account, ...status().publish }] }),
+    now: () => Date.parse('2026-11-28T00:00:00Z') };
+}
+test('Given eligible main, when selecting, then later accounts are never probed', async () => {
+  const d = selectionDeps();
+  assert.deepEqual(await selectAccount({}, d), { auto: true, account: 'main', skipped: [] });
+  assert.deepEqual(d.probed, ['main']);
+});
+test('Given main weekly exhausted, when selecting, then sub wins with skipped reasons', async () => {
+  const d = selectionDeps({ main: { weeklyPct: 100, weeklyResetsAt: reset } });
+  const out = await selectAccount({}, d);
+  assert.equal(out.account, 'sub');
+  assert.equal(out.skipped[0].account, 'main');
+  assert.match(out.skipped[0].blocked[0], /100.*95/);
+  assert.deepEqual(d.probed, ['main', 'sub']);
+});
+test('Given main Fable exhausted only, when selecting Fable versus opus, then only Fable skips main', async () => {
+  const d = selectionDeps({ main: { weeklyPct: 32, fableWeeklyPct: 96, fableWeeklyResetsAt: reset } });
+  assert.equal((await selectAccount({ model: 'fable' }, d)).account, 'sub');
+  assert.equal((await selectAccount({ model: 'opus' }, d)).account, 'main');
+});
+test('Given every account exhausted, when selecting, then the exact error template includes every account', async () => {
+  const exhausted = { weeklyPct: 100, weeklyResetsAt: reset };
+  const d = selectionDeps({ main: exhausted, sub: exhausted, sub2: exhausted });
+  await assert.rejects(selectAccount({ model: 'fable' }, d), /^Error: No Claude Design account is available for fable: main — .*; sub — .*; sub2 — .*\. Publish limits reset at 2026-11-29T00:00:00.000Z \(09:00 KST\); thresholds are set in the dashboard auto-switch settings\.$/);
+});
+test('Given auto selection disabled, when selecting, then no quota probes occur', async () => {
+  const d = selectionDeps();
+  d.readSelectionConfig = () => ({ autoSelect: false, thresholds });
+  assert.deepEqual(await selectAccount({}, d), { auto: true, account: 'main', skipped: [] });
+  assert.deepEqual(d.probed, []);
 });

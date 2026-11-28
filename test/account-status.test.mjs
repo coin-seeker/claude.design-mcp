@@ -26,7 +26,30 @@ test('Given CDP down without refresh, when probing, then cached stale state is r
   assert.deepEqual([out.chromeRunning, out.stale, out.loggedIn, out.checkedAt], [false, true, true, '2026-11-27T00:00:00Z']);
   assert.equal(d.calls.filter(([name]) => name === 'ensure').length, 0);
   assert.deepEqual(d.calls.find(([name]) => name === 'usage')[1], { account: 'main', cacheOnly: true });
+  assert.deepEqual(d.calls.filter(([name]) => name === 'begin' || name === 'end'), []);
 });
+for (const options of [{}, { refresh: false, explicit: false }, { refresh: 1, explicit: 'yes' }]) {
+  test(`Given signed-in Chrome and passive ${JSON.stringify(options)}, when polling, then cached quota survives without activity or API work`, async () => {
+    const session = { weeklyPct: 77, tier: 'cached', checkedAt: '2026-11-27T00:00:00Z' };
+    const requests = [];
+    const d = deps({ readAccountState: () => ({ session, emailMasked: 'xyz•••@cache.test' }),
+      readSessionQuota: async () => { requests.push('quota'); return { weeklyPct: 32 }; },
+      designApiRequest: async () => { requests.push('bootstrap'); return {}; } });
+    const out = await probeAccount('main', options, d);
+    assert.deepEqual([out.session, out.emailMasked, out.stale, out.loggedIn], [session, 'xyz•••@cache.test', false, true]);
+    assert.deepEqual(d.calls.filter(([name]) => ['begin', 'end', 'ensure'].includes(name)), []);
+    assert.deepEqual(requests, []);
+    assert.deepEqual(d.calls.find(([name]) => name === 'usage')[1], { account: 'main', cacheOnly: true });
+  });
+}
+for (const options of [{}, { refresh: true }]) {
+  test(`Given Chrome with no session cookie ${JSON.stringify(options)}, when probing, then logged out is a fresh observation`, async () => {
+    const d = deps({ readCookieMetadata: async () => ({ loggedIn: false, expiresAt: null }) });
+    const out = await probeAccount('main', options, d);
+    assert.deepEqual([out.loggedIn, out.stale, out.checkedAt], [false, false, new Date(now).toISOString()]);
+    assert.equal(d.calls.filter(([name]) => name === 'ensure').length, 0);
+  });
+}
 test('Given visible login Chrome even with refresh, when probing, then no session or usage launch occurs', async () => {
   const d = deps({ readChromeMode: async () => 'visible' });
   const out = await probeAccount('main', { refresh: true }, d);
@@ -67,6 +90,19 @@ test('Given CDP down with explicit refresh, when probing, then headless launches
   const out = await probeAccount('main', { explicit: true, refresh: true }, d);
   assert.deepEqual([out.chromeRunning, out.loggedIn, out.stale], [true, true, false]);
 });
+test('Given explicit account without refresh, when probing signed-in Chrome, then verification and activity remain active', async () => {
+  const d = deps();
+  const out = await probeAccount('main', { explicit: true }, d);
+  assert.equal(out.session.weeklyPct, 32);
+  assert.equal(out.emailMasked, 'abc•••@example.com');
+  assert.deepEqual(d.calls.filter(([name]) => ['begin', 'end', 'ensure'].includes(name)), [['begin', 'main'], ['ensure'], ['end', 'main']]);
+});
+test('Given cookie read failure on a passive poll, when probing, then state remains stale without activity', async () => {
+  const d = deps({ readCookieMetadata: async () => { throw new Error('busy'); } });
+  const out = await probeAccount('main', {}, d);
+  assert.equal(out.stale, true);
+  assert.deepEqual(d.calls.filter(([name]) => ['begin', 'end', 'ensure'].includes(name)), []);
+});
 test('Given browser cookies, when metadata is read, then cookie values never leave the boundary', async () => {
   class Socket {
     constructor() { queueMicrotask(() => this.onopen()); }
@@ -81,4 +117,21 @@ test('Given browser cookies, when metadata is read, then cookie values never lea
   const out = await readCookieMetadata(1, { WebSocketImpl: Socket, fetchImpl: async () => ({ json: async () => ({ webSocketDebuggerUrl: 'ws://fake' }) }) });
   assert.deepEqual(out, { loggedIn: true, expiresAt: new Date(now + 60_000).toISOString() });
   assert.ok(!JSON.stringify(out).includes('SECRET'));
+});
+test('Given busy Chrome responding after 1.5 seconds, when reading cookies, then the default timeout permits the response', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const opened = Promise.withResolvers();
+  let socket;
+  class Socket {
+    constructor() { socket = this; queueMicrotask(() => this.onopen()); }
+    send() { opened.resolve(); }
+    close() {}
+  }
+  const pending = readCookieMetadata(1, { WebSocketImpl: Socket,
+    fetchImpl: async () => ({ json: async () => ({ webSocketDebuggerUrl: 'ws://fake' }) }) });
+  pending.catch(() => {});
+  await opened.promise;
+  t.mock.timers.tick(1_500);
+  socket.onmessage({ data: JSON.stringify({ id: 1, result: { cookies: [] } }) });
+  assert.deepEqual(await pending, { loggedIn: false, expiresAt: null });
 });

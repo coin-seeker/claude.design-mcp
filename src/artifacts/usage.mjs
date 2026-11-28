@@ -110,7 +110,7 @@ async function countAccount(account, window, deps) {
     const index = deps.readIndex().byArtifact;
     const items = collectItems(await touchedToday(scoped, window.start, deps), index, account, window.start);
     const quota = await deps.readSessionQuota(scoped).catch(() => null);
-    deps.writeAccountState(account, { session: quota });
+    if (quota) deps.writeAccountState(account, { session: quota });
     const seen = new Set();
     const acquire = createPool(4);
     const projects = [];

@@ -26,8 +26,9 @@ function bootstrapEmail(value) {
 
 export async function probeAccount(account, options = {}, overrides = {}) {
   const deps = { ...DEPS, ...overrides };
+  const active = options.refresh === true || options.explicit === true;
   return deps.withAccount(account, async () => {
-    deps.beginActivity(account);
+    if (active) deps.beginActivity(account);
     try {
       const cached = deps.readAccountState(account) ?? {};
       const state = { loggedIn: cached.loggedIn ?? null, expiresAt: cached.expiresAt ?? null,
@@ -44,8 +45,9 @@ export async function probeAccount(account, options = {}, overrides = {}) {
         if (chromeRunning) {
           loginWindowOpen = await deps.readChromeMode(config.profile) === 'visible';
           Object.assign(state, await deps.readCookieMetadata(config.port, { fetchImpl: deps.fetchImpl }));
+          if (!active || state.loggedIn === false) stale = false;
         }
-        if (!loginWindowOpen && ((chromeRunning && state.loggedIn === true) || (!chromeRunning && (options.refresh || options.explicit)))) {
+        if (active && !loginWindowOpen && (!chromeRunning || state.loggedIn === true)) {
           const session = await deps.ensureSession({ visible: false });
           chromeRunning = true;
           state.loggedIn = true;
@@ -72,7 +74,7 @@ export async function probeAccount(account, options = {}, overrides = {}) {
           deps.writeAccountState(account, state);
         } else error = 'Account status probe failed';
       }
-      const usage = await deps.artifactsUsage({ account, ...((options.refresh && !loginWindowOpen && state.loggedIn === true && chromeRunning) ? {} : { cacheOnly: true }) });
+      const usage = await deps.artifactsUsage({ account, ...((options.refresh === true && !loginWindowOpen && state.loggedIn === true && chromeRunning) ? {} : { cacheOnly: true }) });
       const entry = usage.accounts.find((item) => item.account === account);
       const publish = { publishes: entry?.publishes ?? 0, remaining: entry?.remaining ?? usage.limit,
         limit: usage.limit, limitHit: entry?.limitHit ?? false, checkedAt: entry?.checkedAt ?? null, stale: entry?.stale ?? true };
@@ -80,7 +82,7 @@ export async function probeAccount(account, options = {}, overrides = {}) {
         { family: options.family ?? 'opus', turns: options.turns ?? 1 }, deps.readSelectionConfig().thresholds);
       return { account, chromeRunning, loginWindowOpen, ...state, tier: state.session?.tier ?? null, publish, blocked, stale,
         ...(error ? { error } : state.loggedIn === true && !state.session ? { error: 'quota unknown' } : {}) };
-    } finally { deps.endActivity(account); }
+    } finally { if (active) deps.endActivity(account); }
   });
 }
 

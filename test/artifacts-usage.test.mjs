@@ -128,6 +128,18 @@ test('Given indexed chat-only artifacts sharing a session, when counted, then th
   assert.match(out.blocked[0], /weekly.*100.*95/);
   assert.deepEqual(saved, [['main', { session }]]);
 });
+test('Given transient quota failure, when recounting publishes, then account-state retains its last known quota', async () => {
+  resetUsageMemory();
+  const session = { weeklyPct: 77, checkedAt: '2026-10-20T02:00:00Z' };
+  let state = { session };
+  const saved = [];
+  const d = deps({ readSessionQuota: async () => { throw new Error('temporary quota failure'); },
+    writeAccountState: (account, patch) => { saved.push([account, patch]); state = { ...state, ...patch }; } });
+  const [out] = (await artifactsUsage({ account: 'main' }, d)).accounts;
+  assert.equal(out.publishes, 2);
+  assert.deepEqual(state.session, session);
+  assert.deepEqual(saved, []);
+});
 test('Given a dirty one-minute cache, when requested, then usage is recounted', async () => {
   resetUsageMemory(); resetDirty();
   let now = NOW;

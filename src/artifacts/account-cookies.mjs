@@ -1,6 +1,6 @@
 // Browser-target CDP only: never attaches to the operator's login page.
 export async function readCookieMetadata(port, overrides = {}) {
-  const { fetchImpl = fetch, WebSocketImpl = WebSocket, timeoutMs = 1_000 } = overrides;
+  const { fetchImpl = fetch, WebSocketImpl = WebSocket, timeoutMs = 3_000 } = overrides;
   const response = await fetchImpl(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(timeoutMs) });
   const { webSocketDebuggerUrl } = await response.json();
   if (typeof webSocketDebuggerUrl !== 'string') throw new Error('Chrome reported no browser WebSocket URL');

@@ -7,6 +7,14 @@ import { ensureSession, withRpcPage } from '../session.mjs';
 import { createPool } from '../variants.mjs';
 import { ccrRequest, frameRequest } from './api.mjs';
 import { resolveTypeSlugs } from './types.mjs';
+import { readIndex } from './index-store.mjs';
+import { readSessionQuota } from './quota.mjs';
+import { writeAccountState } from '../account-state.mjs';
+import { blockedReasons, readSelectionConfig } from './account-select.mjs';
+import { collectItems, sessionsFor, isPublishTool } from './usage-sessions.mjs';
+import { dirtyAt, scheduleRecount as queueRecount } from './usage-dirty.mjs';
+export { isPublishInput } from './usage-sessions.mjs';
+export { markUsageDirty } from './usage-dirty.mjs';
 
 // claude.ai allows 200 Artifact publish calls per account per UTC day and exposes no counter, so this
 // counts publish tool calls in the account's Cowork sessions that touched an artifact today.
@@ -17,7 +25,7 @@ const memory = new Map();
 
 const USAGE_DEPS = {
   ensureSession, withRpcPage, ccrRequest, frameRequest, resolveTypeSlugs, listAccounts, accountConfig, withAccount,
-  now: Date.now, fetchImpl: fetch, readCache, writeCache,
+  now: Date.now, fetchImpl: fetch, readCache, writeCache, readIndex, readSessionQuota, writeAccountState, readSelectionConfig,
 };
 
 const cachePath = () => path.join(expandHome(process.env.CLAUDE_DESIGN_STATE_DIR || '~/.cache/claude-design-mcp'), 'usage.json');
@@ -45,14 +53,6 @@ export function utcDay(now) {
   return { day: new Date(start).toISOString().slice(0, 10), start, resetsAt: new Date(start + DAY_MS).toISOString() };
 }
 
-// Artifact tool inputs without an action are publishes (file_path and/or a files map); read/list are not.
-export function isPublishInput(input) {
-  if (!input || typeof input !== 'object') return false;
-  if (input.action === 'publish') return true;
-  return input.action === undefined && (typeof input.file_path === 'string'
-    || (input.files !== null && typeof input.files === 'object'));
-}
-
 function blocks(event) {
   const content = event?.payload?.message?.content;
   return Array.isArray(content) ? content : [];
@@ -70,7 +70,7 @@ export function countPublishes(events, since) {
   for (const event of events) {
     if (!(Date.parse(event?.created_at) >= since)) continue;
     for (const block of blocks(event)) {
-      if (block?.type !== 'tool_use' || block.name !== 'Artifact' || !isPublishInput(block.input)) continue;
+      if (!isPublishTool(block)) continue;
       if (rejected.has(block.id)) rejections++;
       else publishes++;
     }
@@ -107,16 +107,23 @@ async function countAccount(account, window, deps) {
   const session = await deps.ensureSession({ visible: false });
   return deps.withRpcPage(session, async (page) => {
     const scoped = { ...session, page };
-    const items = await touchedToday(scoped, window.start, deps);
+    const index = deps.readIndex().byArtifact;
+    const items = collectItems(await touchedToday(scoped, window.start, deps), index, account, window.start);
+    const quota = await deps.readSessionQuota(scoped).catch(() => null);
+    deps.writeAccountState(account, { session: quota });
+    const seen = new Set();
     const acquire = createPool(4);
     const projects = [];
     let unresolved = 0;
     let rejections = 0;
     await Promise.all(items.map((item) => acquire(async () => {
-      const sessions = [...new Set(Array.isArray(item.last_edit?.cowork) ? item.last_edit.cowork.filter((id) => typeof id === 'string' && id) : [])];
+      const entry = (index[item.id]?.account ?? 'main') === account ? index[item.id] : null;
+      const sessions = sessionsFor(item, entry);
       if (!sessions.length) { unresolved++; return; }
       let publishes = 0;
       for (const sessionId of sessions) {
+        if (seen.has(sessionId)) continue;
+        seen.add(sessionId);
         const counted = countPublishes(await readEventsSince(scoped, sessionId, window.start, deps), window.start);
         publishes += counted.publishes;
         rejections += counted.rejections;
@@ -125,7 +132,7 @@ async function countAccount(account, window, deps) {
     })));
     projects.sort((a, b) => b.publishes - a.publishes);
     const publishes = projects.reduce((sum, item) => sum + item.publishes, 0);
-    return { account, day: window.day, publishes, rejections, projects, unresolved, checkedAt: new Date(deps.now()).toISOString() };
+    return { account, day: window.day, publishes, rejections, projects, unresolved, session: quota, checkedAt: new Date(deps.now()).toISOString() };
   });
 }
 
@@ -139,12 +146,15 @@ async function cdpUp(account, deps) {
   }
 }
 
-function present(entry, account, window, stale, error) {
+function present(entry, account, window, stale, thresholds, error) {
   const current = entry?.day === window.day ? entry : null;
   const publishes = current?.publishes ?? 0;
   const limitHit = publishes >= DAILY_PUBLISH_LIMIT || (current?.rejections ?? 0) > 0;
+  const remaining = limitHit ? 0 : DAILY_PUBLISH_LIMIT - publishes;
+  const session = current?.session ?? null;
   return {
-    account, publishes, remaining: limitHit ? 0 : DAILY_PUBLISH_LIMIT - publishes, limitHit,
+    account, publishes, remaining, limitHit, session,
+    blocked: blockedReasons({ loggedIn: true, publish: { publishes, remaining, limitHit, limit: DAILY_PUBLISH_LIMIT, resetsAt: window.resetsAt }, session }, { family: 'opus', turns: 1 }, thresholds),
     projects: current?.projects ?? [], unresolved: current?.unresolved ?? 0, checkedAt: current?.checkedAt ?? null, stale,
     ...(error ? { error } : {}),
   };
@@ -155,22 +165,23 @@ function present(entry, account, window, stale, error) {
 export async function artifactsUsage(args = {}, overrides = {}) {
   const deps = { ...USAGE_DEPS, ...overrides };
   const window = utcDay(deps.now());
+  const { thresholds } = deps.readSelectionConfig();
   const explicit = typeof args.account === 'string' && args.account.trim() ? [args.account.trim()] : null;
   const accounts = explicit ?? deps.listAccounts();
   const cache = deps.readCache();
   const result = [];
   for (const account of accounts) {
     const known = memory.get(account) ?? cache[account];
-    const fresh = known?.day === window.day && deps.now() - Date.parse(known.checkedAt) < USAGE_TTL_MS;
-    if (fresh && args.refresh !== true) { result.push(present(known, account, window, false)); continue; }
-    if (!explicit && !(await cdpUp(account, deps))) { result.push(present(known, account, window, true)); continue; }
+    const fresh = known?.day === window.day && Date.parse(known.checkedAt) > dirtyAt(account) && deps.now() - Date.parse(known.checkedAt) < USAGE_TTL_MS;
+    if (fresh && args.refresh !== true) { result.push(present(known, account, window, false, thresholds)); continue; }
+    if (!explicit && !(await cdpUp(account, deps))) { result.push(present(known, account, window, true, thresholds)); continue; }
     try {
       const counted = await deps.withAccount(account, () => countAccount(account, window, deps));
       memory.set(account, counted);
       cache[account] = counted;
-      result.push(present(counted, account, window, false));
+      result.push(present(counted, account, window, false, thresholds));
     } catch (error) {
-      result.push(present(known, account, window, true, String(error?.message ?? error)));
+      result.push(present(known, account, window, true, thresholds, String(error?.message ?? error)));
     }
   }
   try { deps.writeCache(cache); } catch { /* The cache is an optimisation; counts are still returned. */ }
@@ -180,3 +191,5 @@ export async function artifactsUsage(args = {}, overrides = {}) {
 export function resetUsageMemory() {
   memory.clear();
 }
+
+export function scheduleRecount(account) { queueRecount(account, () => artifactsUsage({ account, refresh: true })); }

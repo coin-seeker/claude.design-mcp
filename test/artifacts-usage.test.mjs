@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { artifactsUsage, countPublishes, isPublishInput, resetUsageMemory, utcDay } from '../src/artifacts/usage.mjs';
 import { ARTIFACTS_IMPL, STANDALONE_IMPL, buildTools } from '../src/tools.mjs';
+import { markUsageDirty, resetDirty, scheduleRecount } from '../src/artifacts/usage-dirty.mjs';
 
 const NOW = Date.parse('2026-10-20T03:00:00Z');
 const MIDNIGHT = Date.parse('2026-10-20T00:00:00Z');
@@ -53,6 +54,8 @@ function deps(patch = {}) {
     },
     fetchImpl: async (url) => ({ ok: url.includes(':9377/') }),
     readCache: () => ({}), writeCache: () => {}, now: () => NOW,
+    readIndex: () => ({ byArtifact: {} }), readSessionQuota: async () => null, writeAccountState: () => {},
+    readSelectionConfig: () => ({ thresholds: { publishPct: 95, fiveHourPct: 95, weeklyPct: 95, fableWeeklyPct: 95 } }),
     ...patch,
   };
 }
@@ -64,7 +67,7 @@ test('Given no account, when counting, then running Chromes are recounted and ot
   assert.equal(out.limit, 200);
   assert.equal(out.resetsAt, '2026-10-21T00:00:00.000Z');
   const [main, sub] = out.accounts;
-  assert.deepEqual({ ...main, checkedAt: undefined }, { account: 'main', publishes: 2, remaining: 198, limitHit: false, projects: [{ projectId: 'a1', name: 'today', publishes: 2 }], unresolved: 1, checkedAt: undefined, stale: false });
+  assert.deepEqual({ ...main, checkedAt: undefined }, { account: 'main', publishes: 2, remaining: 198, limitHit: false, projects: [{ projectId: 'a1', name: 'today', publishes: 2 }], unresolved: 1, checkedAt: undefined, stale: false, session: null, blocked: [] });
   assert.deepEqual([sub.account, sub.publishes, sub.remaining, sub.stale], ['sub', 12, 188, true]);
   assert.equal(d.requests.filter((url) => url.includes('/events')).length, 1, 'pages stop once an event predates midnight');
 });
@@ -101,4 +104,51 @@ test('Given the tool registry, when listing, then design_usage is exposed for ar
   assert.equal(ARTIFACTS_IMPL.design_usage, artifactsUsage);
   assert.ok(buildTools('artifacts').find((tool) => tool.name === 'design_usage')?.inputSchema.properties.refresh);
   await assert.rejects(STANDALONE_IMPL.design_usage({}), /requires the artifacts backend/);
+});
+
+test('Given chat tools, when counting, then only publish_files and copy_file consume publishes', () => {
+  const events = ['publish_files', 'copy_file', 'upload_asset', 'read_file', 'list_files'].map((name) => ({
+    created_at: '2026-10-20T01:00:00Z', payload: { message: { content: [{ type: 'tool_use', id: name, name: `mcp__claude-artifacts__${name}`, input: {} }] } },
+  }));
+  assert.deepEqual(countPublishes(events, MIDNIGHT), { publishes: 2, rejections: 0 });
+});
+test('Given indexed chat-only artifacts sharing a session, when counted, then they resolve once and quota persists', async () => {
+  resetUsageMemory();
+  const saved = [];
+  const session = { weeklyPct: 100, weeklyResetsAt: 'next', fiveHourPct: null };
+  const d = deps({ frameRequest: async () => ({ artifacts: [] }),
+    readIndex: () => ({ byArtifact: {
+      a: { workspaceSessionId: 'chat', submittedAt: '2026-10-20T01:00:00Z' },
+      b: { workspaceSessionId: 'chat', submittedAt: '2026-10-20T01:00:00Z', account: 'main' },
+      other: { workspaceSessionId: 'excluded', submittedAt: '2026-10-20T01:00:00Z', account: 'sub' },
+    } }), readSessionQuota: async () => session, writeAccountState: (...args) => saved.push(args) });
+  const [out] = (await artifactsUsage({ account: 'main' }, d)).accounts;
+  assert.deepEqual([out.publishes, out.unresolved, d.requests.length], [2, 0, 1]);
+  assert.deepEqual(out.session, session);
+  assert.match(out.blocked[0], /weekly.*100.*95/);
+  assert.deepEqual(saved, [['main', { session }]]);
+});
+test('Given a dirty one-minute cache, when requested, then usage is recounted', async () => {
+  resetUsageMemory(); resetDirty();
+  let now = NOW;
+  const d = deps({ now: () => now });
+  await artifactsUsage({ account: 'main' }, d);
+  const before = d.requests.length;
+  now += 60_000;
+  markUsageDirty('main', { now: () => now - 1 });
+  await artifactsUsage({ account: 'main' }, d);
+  assert.ok(d.requests.length > before);
+  resetDirty();
+});
+test('Given three recount requests in flight, when released, then only one queued recount runs', async () => {
+  resetDirty();
+  let release;
+  let finish;
+  let calls = 0;
+  const first = new Promise((resolve) => { release = resolve; });
+  const done = new Promise((resolve) => { finish = resolve; });
+  const run = async () => { calls++; if (calls === 1) await first; else finish(); };
+  scheduleRecount('main', run); scheduleRecount('main', run); scheduleRecount('main', run);
+  release(); await done;
+  assert.equal(calls, 2);
 });

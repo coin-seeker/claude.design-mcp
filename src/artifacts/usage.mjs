@@ -172,6 +172,7 @@ export async function artifactsUsage(args = {}, overrides = {}) {
   const result = [];
   for (const account of accounts) {
     const known = memory.get(account) ?? cache[account];
+    if (args.cacheOnly === true) { result.push(present(known, account, window, true, thresholds)); continue; }
     const fresh = known?.day === window.day && Date.parse(known.checkedAt) > dirtyAt(account) && deps.now() - Date.parse(known.checkedAt) < USAGE_TTL_MS;
     if (fresh && args.refresh !== true) { result.push(present(known, account, window, false, thresholds)); continue; }
     if (!explicit && !(await cdpUp(account, deps))) { result.push(present(known, account, window, true, thresholds)); continue; }
@@ -184,7 +185,7 @@ export async function artifactsUsage(args = {}, overrides = {}) {
       result.push(present(known, account, window, true, thresholds, String(error?.message ?? error)));
     }
   }
-  try { deps.writeCache(cache); } catch { /* The cache is an optimisation; counts are still returned. */ }
+  try { if (!args.cacheOnly) deps.writeCache(cache); } catch { /* The cache is an optimisation; counts are still returned. */ }
   return { day: window.day, resetsAt: window.resetsAt, limit: DAILY_PUBLISH_LIMIT, accounts: result };
 }
 

@@ -96,6 +96,9 @@ function clickHomeCard(page, labels, ariaLabels = []) {
 // returned by POST /api/frame/types/<type>/create about 0.7 s later (measured 2026-12-05). The placeholder is
 // unknown to the server (retitle and delete answer 404), so only an id seen on two consecutive polls counts.
 const PLACEHOLDER_ARTIFACT = /^a57e1d00-0000-/i;
+// Several creates on one Chrome delay the home cards: with five tabs the click landed after 2.4–29.1 s
+// (measured 2026-12-06), so the default 30 s poll gave "card unavailable" on the slowest tab.
+const HOME_CARD_TIMEOUT_MS = 90_000;
 function createdLocation(page, message) {
   let previous = null;
   return poll(() => {
@@ -110,13 +113,13 @@ function createdLocation(page, message) {
 export async function openNewDesign(page) {
   await page.goto(homeUrl(), { waitUntil: 'domcontentloaded' });
   // 2026-11-05 home: a "Design"/"디자인" card. Before that: "Design, New" (en) / "디자인, 신규" (ko) aria-labels.
-  await poll(() => clickHomeCard(page, ['Design', '디자인'], ['Design, New', '디자인, 신규']), 'New Design card unavailable');
+  await poll(() => clickHomeCard(page, ['Design', '디자인'], ['Design, New', '디자인, 신규']), 'New Design card unavailable', HOME_CARD_TIMEOUT_MS);
   return createdLocation(page, 'New Design artifact URL unavailable');
 }
 
 export async function openNewDesignSystem(page) {
   await page.goto('https://claude.ai/artifacts/design', { waitUntil: 'domcontentloaded' });
-  await poll(() => clickHomeCard(page, ['Design System', '디자인 시스템']), 'New Design System card unavailable');
+  await poll(() => clickHomeCard(page, ['Design System', '디자인 시스템']), 'New Design System card unavailable', HOME_CARD_TIMEOUT_MS);
   return createdLocation(page, 'New Design System URL unavailable');
 }
 

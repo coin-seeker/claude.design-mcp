@@ -11,10 +11,10 @@ test('Given focus-free tools, when advertising them, then metadata names the no-
   assert.match(TOOLS.find((tool) => tool.name === 'design_check').description, /RPC-first/);
 });
 
-test('Given published package metadata, when reading version, then it is 0.24.0', async () => {
+test('Given published package metadata, when reading version, then it is 0.24.1', async () => {
   const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.version, '0.24.0');
-  assert.match(await readFile(new URL('../src/server.mjs', import.meta.url), 'utf8'), /version: '0\.24\.0'/);
+  assert.equal(pkg.version, '0.24.1');
+  assert.match(await readFile(new URL('../src/server.mjs', import.meta.url), 'utf8'), /version: '0\.24\.1'/);
 });
 
 test('Given sync tool catalogs, when advertising verifyOnly, then its read-only artifacts contract is explicit', () => {

@@ -92,17 +92,32 @@ function clickHomeCard(page, labels, ariaLabels = []) {
   }, { labels, ariaLabels });
 }
 
+// A home card click first routes to a client placeholder id (a57e1d00-0000-…), then replaces it with the id
+// returned by POST /api/frame/types/<type>/create about 0.7 s later (measured 2026-12-05). The placeholder is
+// unknown to the server (retitle and delete answer 404), so only an id seen on two consecutive polls counts.
+const PLACEHOLDER_ARTIFACT = /^a57e1d00-0000-/i;
+function createdLocation(page, message) {
+  let previous = null;
+  return poll(() => {
+    const location = parseDesignLocation(page.url());
+    if (!location || PLACEHOLDER_ARTIFACT.test(location.projectId)) { previous = null; return null; }
+    if (previous === location.projectId) return location;
+    previous = location.projectId;
+    return null;
+  }, message);
+}
+
 export async function openNewDesign(page) {
   await page.goto(homeUrl(), { waitUntil: 'domcontentloaded' });
   // 2026-11-05 home: a "Design"/"디자인" card. Before that: "Design, New" (en) / "디자인, 신규" (ko) aria-labels.
   await poll(() => clickHomeCard(page, ['Design', '디자인'], ['Design, New', '디자인, 신규']), 'New Design card unavailable');
-  return poll(() => parseDesignLocation(page.url()), 'New Design artifact URL unavailable');
+  return createdLocation(page, 'New Design artifact URL unavailable');
 }
 
 export async function openNewDesignSystem(page) {
   await page.goto('https://claude.ai/artifacts/design', { waitUntil: 'domcontentloaded' });
   await poll(() => clickHomeCard(page, ['Design System', '디자인 시스템']), 'New Design System card unavailable');
-  return poll(() => parseDesignLocation(page.url()), 'New Design System URL unavailable');
+  return createdLocation(page, 'New Design System URL unavailable');
 }
 
 export async function openDesignSystemChat(page, artifactId) {

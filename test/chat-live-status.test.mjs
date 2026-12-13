@@ -97,6 +97,32 @@ test('Given actual request adapter with fake fetch, when discovering, then auth 
   assert.equal(request.options.credentials, 'include');
 });
 
+const activeChat = { uuid: 'chat', workspace_session_id: 'cse_found', live_status: 'running' };
+for (const [label, cached, entry, expected] of [
+  ['fresh discovery', false, activeChat, 'generating'],
+  ['cached workspace', true, activeChat, 'generating'],
+  ['another workspace', true, { ...activeChat, workspace_session_id: 'other' }, 'stalled'],
+  ['another conversation', true, { ...activeChat, uuid: 'other' }, 'stalled'],
+  ['inactive chat', true, { ...activeChat, live_status: 'idle' }, 'stalled'],
+  ['lookup failure', true, null, 'stalled'],
+]) test(`Connected Chat silent for 33 minutes with ${label} reports ${expected}`, async () => {
+  let reads = 0;
+  const deps = checkDeps({
+    readIndex: () => ({ byArtifact: { id: { surface: 'chat', chatId: 'chat',
+      workspaceSessionId: cached ? 'cse_found' : null } } }),
+    readChatMessages: async () => [human], now: () => now + 33 * 60_000,
+    ccrRequest: async () => ({ ...running, connection_status: 'connected' }),
+    designApiRequest: async () => {
+      reads++;
+      if (!entry) throw new Error('unavailable');
+      return { data: [entry] };
+    },
+  });
+  const result = await artifactsCheck({ projectId: 'id' }, deps);
+  assert.equal(result.status, expected);
+  assert.equal(reads, 1);
+});
+
 function checkDeps(patch = {}) {
   return {
     ensureSession: async () => ({ org: 'org' }), withRpcPage: async (_session, fn) => fn({}),

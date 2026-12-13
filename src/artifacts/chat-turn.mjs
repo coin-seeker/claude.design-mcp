@@ -2,6 +2,10 @@ import { designApiRequest } from './api.mjs';
 import { EMPTY_SIGNATURE, FINISHED_BUCKETS, projectRequiredActions, sessionStallMs as activeStallMs } from './turn.mjs';
 
 export async function findWorkspaceSessionId(scoped, chatId, deps = {}) {
+  return (await findChatWorkspace(scoped, chatId, deps))?.id ?? null;
+}
+
+export async function findChatWorkspace(scoped, chatId, deps = {}) {
   const request = deps.designApiRequest ?? designApiRequest;
   for (let offset = 0; offset < 200; offset += 50) {
     const path = `/api/organizations/${encodeURIComponent(scoped.org)}/chat_conversations_v2?limit=50&offset=${offset}&archived=false&consistency=strong`;
@@ -10,7 +14,8 @@ export async function findWorkspaceSessionId(scoped, chatId, deps = {}) {
     const items = Array.isArray(page?.data) ? page.data : page;
     if (!Array.isArray(items)) throw new TypeError('Invalid chat conversations page');
     const chat = items.find((item) => item.uuid === chatId);
-    if (chat) return typeof chat.workspace_session_id === 'string' ? chat.workspace_session_id : null;
+    if (chat) return typeof chat.workspace_session_id === 'string'
+      ? { id: chat.workspace_session_id, running: chat.live_status === 'running' } : null;
     if (items.length < 50) break;
   }
   return null;

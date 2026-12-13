@@ -3,8 +3,8 @@ import { ensureSession } from '../session.mjs';
 import { withRpcPage } from '../operation-pages.mjs';
 import { ccrRequest, ArtifactsHttpError } from './api.mjs';
 import { readIndex, updateEntry } from './index-store.mjs';
-import { classifyArtifactTurn, readAllEvents, readTurnEvents, FINISHED_BUCKETS } from './turn.mjs';
-import { readChatMessages, classifyChatTurn, findWorkspaceSessionId } from './chat-turn.mjs';
+import { classifyArtifactTurn, readAllEvents, readTurnEvents, FINISHED_BUCKETS, isActivelyWorking } from './turn.mjs';
+import { readChatMessages, classifyChatTurn, findChatWorkspace } from './chat-turn.mjs';
 import { approvePendingTools } from './auto-approve.mjs';
 import { logEvent } from '../log.mjs';
 
@@ -18,7 +18,7 @@ const CHECK_DEPS = {
   ccrRequest,
   readIndex,
   updateEntry,
-  findWorkspaceSessionId,
+  findChatWorkspace,
   readAllEvents,
   readTurnEvents,
   readChatMessages,
@@ -69,15 +69,28 @@ async function checkOnce(args, deps) {
       ]);
       const signature = await deps.signature(manifest.files);
       let state;
+      let workspace;
       try {
-        const workspaceSessionId = indexed.workspaceSessionId ?? await deps.findWorkspaceSessionId(scoped, indexed.chatId, deps);
+        if (!indexed.workspaceSessionId) workspace = await deps.findChatWorkspace(scoped, indexed.chatId, deps);
+        const workspaceSessionId = indexed.workspaceSessionId ?? workspace?.id;
         if (workspaceSessionId) {
           if (!indexed.workspaceSessionId) deps.updateEntry(projectId, { workspaceSessionId });
           state = await deps.ccrRequest(scoped, `/v1/code/sessions/${encodeURIComponent(workspaceSessionId)}`);
           state = await autoApprove(scoped, projectId, workspaceSessionId, state, deps);
         }
-      } catch { /* Session discovery is optional; retain the message-based fallback on any failure. */ }
+      } catch (error) {
+        deps.logEvent('artifacts.chat_session_unavailable', { projectId, error: error.name });
+      }
       const turn = classifyChatTurn({ messages, signature, session: state, submitSignature: indexed.lastSubmitSignature, now: deps.now(), sessionStallMs: deps.stallMs, ...(deps.chatStallMs === undefined ? {} : { stallMs: deps.chatStallMs }) });
+      // Long tool calls can leave last_event_at frozen while the conversation is still live.
+      if (turn.status === 'stalled' && isActivelyWorking(state)) {
+        try {
+          const live = workspace ?? await deps.findChatWorkspace(scoped, indexed.chatId, deps);
+          if (live?.running && live.id === (indexed.workspaceSessionId ?? workspace?.id)) turn.status = 'generating';
+        } catch (error) {
+          deps.logEvent('artifacts.chat_liveness_unavailable', { projectId, error: error.name });
+        }
+      }
       return {
         projectId, backend: 'artifacts', ...turn, ...(state?.autoApproved ? { autoApproved: state.autoApproved } : {}),
         files: manifest.files.filter(({ path }) => path.startsWith('project/'))

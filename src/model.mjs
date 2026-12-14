@@ -25,8 +25,10 @@ export function parseModelRequest(input) {
   return request;
 }
 
+export const DEFAULT_MODEL = 'fable-5.2';
+
 export function resolveOptionalModel(model) {
-  return model ? parseModelRequest(model) : parseModelRequest('opus-5.5');
+  return parseModelRequest(model || DEFAULT_MODEL);
 }
 
 // claude.ai/design labels its effort levels Low / Medium / High / Extra / Max.

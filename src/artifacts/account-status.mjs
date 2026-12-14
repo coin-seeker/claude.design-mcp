@@ -1,4 +1,5 @@
 import { accountConfig, listAccounts, withAccount } from '../accounts.mjs';
+import { DEFAULT_MODEL } from '../model.mjs';
 import { readAccountState, writeAccountState, maskEmail } from '../account-state.mjs';
 import { beginActivity, endActivity } from '../idle-close.mjs';
 import { readChromeMode } from '../chrome-launch.mjs';
@@ -79,7 +80,7 @@ export async function probeAccount(account, options = {}, overrides = {}) {
       const publish = { publishes: entry?.publishes ?? 0, remaining: entry?.remaining ?? usage.limit,
         limit: usage.limit, limitHit: entry?.limitHit ?? false, checkedAt: entry?.checkedAt ?? null, stale: entry?.stale ?? true };
       const blocked = blockedReasons({ ...state, publish: { ...publish, resetsAt: usage.resetsAt } },
-        { family: options.family ?? 'opus', turns: options.turns ?? 1 }, deps.readSelectionConfig().thresholds);
+        { family: options.family, turns: options.turns ?? 1 }, deps.readSelectionConfig().thresholds);
       return { account, chromeRunning, loginWindowOpen, ...state, tier: state.session?.tier ?? null, publish, blocked, stale,
         ...(error ? { error } : state.loggedIn === true && !state.session ? { error: 'quota unknown' } : {}) };
     } finally { if (active) deps.endActivity(account); }
@@ -93,7 +94,7 @@ export async function artifactsAccounts(args = {}, overrides = {}) {
   const names = args.account === undefined ? deps.listAccounts() : [args.account];
   const accounts = await Promise.all(names.map((account) => deps.probeAccount(account,
     { refresh: args.refresh === true, explicit: args.account !== undefined, family }, deps)));
-  return { checkedAt: new Date(deps.now()).toISOString(), model: args.model || 'opus-5.5', thresholds: { autoSelect: config.autoSelect, ...config.thresholds },
+  return { checkedAt: new Date(deps.now()).toISOString(), model: args.model || DEFAULT_MODEL, thresholds: { autoSelect: config.autoSelect, ...config.thresholds },
     // Auto-select off means design_create always uses main; the recommendation must agree.
     recommended: config.autoSelect ? accounts.find((item) => item.blocked.length === 0)?.account ?? null : 'main', accounts };
 }

@@ -22,7 +22,7 @@ export function readSelectionConfig(overrides = {}) {
 
 export const familyOf = (model) => resolveOptionalModel(model).family;
 
-export function blockedReasons(status, { family, turns }, thresholds) {
+export function blockedReasons(status, { family = familyOf(), turns }, thresholds) {
   const reasons = [];
   if (status.loggedIn === false) reasons.push('not logged in');
   const publish = status.publish;

@@ -65,11 +65,12 @@ test('Given signed-in Chrome, when refreshing, then email is masked and activity
   assert.ok(!JSON.stringify([out, d.calls]).includes('abcdef@'));
   assert.deepEqual(d.calls.filter(([n]) => n === 'begin' || n === 'end'), [['begin', 'main'], ['end', 'main']]);
 });
-test('Given blocked main, when listing accounts, then recommendation is sub in configured order', async () => {
-  const d = deps({ probeAccount: async (account) => ({ account, blocked: account === 'main' ? ['weekly 100%'] : [] }) });
+test('Given only main exceeds Fable quota, when listing accounts without a model, then sub is recommended', async () => {
+  const d = deps({ readAccountState: (account) => ({ session: { fableWeeklyPct: account === 'main' ? 96 : 20 } }) });
   const out = await artifactsAccounts({}, d);
   assert.equal(out.recommended, 'sub');
-  assert.equal(out.model, 'opus-5.5');
+  assert.equal(out.model, 'fable-5.2');
+  assert.match(out.accounts[0].blocked[0], /Fable weekly/);
   assert.deepEqual(out.thresholds, { autoSelect: true, ...thresholds });
 });
 test('Given auto-select switched off, when listing accounts, then recommendation is main like design_create', async () => {

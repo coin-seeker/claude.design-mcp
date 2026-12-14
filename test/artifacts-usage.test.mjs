@@ -128,6 +128,12 @@ test('Given indexed chat-only artifacts sharing a session, when counted, then th
   assert.match(out.blocked[0], /weekly.*100.*95/);
   assert.deepEqual(saved, [['main', { session }]]);
 });
+test('Given only Fable quota is exhausted, when reporting usage, then it blocks the default model', async () => {
+  resetUsageMemory();
+  const d = deps({ readSessionQuota: async () => ({ weeklyPct: 32, fableWeeklyPct: 96 }) });
+  const [out] = (await artifactsUsage({ account: 'main' }, d)).accounts;
+  assert.match(out.blocked[0], /Fable weekly.*96.*95/);
+});
 test('Given transient quota failure, when recounting publishes, then account-state retains its last known quota', async () => {
   resetUsageMemory();
   const session = { weeklyPct: 77, checkedAt: '2026-10-20T02:00:00Z' };

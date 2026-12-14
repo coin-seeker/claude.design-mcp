@@ -154,7 +154,7 @@ function present(entry, account, window, stale, thresholds, error) {
   const session = current?.session ?? null;
   return {
     account, publishes, remaining, limitHit, session,
-    blocked: blockedReasons({ loggedIn: true, publish: { publishes, remaining, limitHit, limit: DAILY_PUBLISH_LIMIT, resetsAt: window.resetsAt }, session }, { family: 'opus', turns: 1 }, thresholds),
+    blocked: blockedReasons({ loggedIn: true, publish: { publishes, remaining, limitHit, limit: DAILY_PUBLISH_LIMIT, resetsAt: window.resetsAt }, session }, { turns: 1 }, thresholds),
     projects: current?.projects ?? [], unresolved: current?.unresolved ?? 0, checkedAt: current?.checkedAt ?? null, stale,
     ...(error ? { error } : {}),
   };

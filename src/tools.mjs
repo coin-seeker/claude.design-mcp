@@ -1,4 +1,5 @@
 import { designBackend } from './backend.mjs';
+import { DEFAULT_MODEL } from './model.mjs';
 import { STANDALONE_IMPL, STANDALONE_TOOLS } from './standalone-tools.mjs';
 import { ensureSession, withRpcPage } from './session.mjs';
 import { artifactsList, artifactsGet, artifactsStatus, artifactsSystemList, artifactsDelete, artifactsLogin } from './artifacts/read-tools.mjs';
@@ -101,7 +102,7 @@ const ARTIFACTS_DESCRIPTIONS = {
 const ARTIFACTS_PROPERTIES = {
   account: 'design_create / design_variants without projectId: omit to auto-pick (main first; skips accounts over publish/5h/weekly/Fable thresholds set in the dashboard). Explicit account bypasses auto-selection checks. Other tools default to main or the project account; design_accounts / design_usage omit to list all accounts. design_login with a new name adds one.',
   effort: 'low|medium|high|extra|max; default extra; xhigh=extra.',
-  model: 'Default opus-5.5.',
+  model: `Default ${DEFAULT_MODEL}.`,
 };
 
 export function buildTools(backend) {
@@ -111,7 +112,7 @@ export function buildTools(backend) {
     description: ARTIFACTS_DESCRIPTIONS[tool.name],
     inputSchema: { ...tool.inputSchema, properties: Object.fromEntries(
       Object.entries(tool.inputSchema.properties).map(([name, property]) => [name,
-        ARTIFACTS_PROPERTIES[name] && (name !== 'model' || property.description)
+        ARTIFACTS_PROPERTIES[name]
           ? { ...property, description: ARTIFACTS_PROPERTIES[name] } : property]),
     ) },
   }));

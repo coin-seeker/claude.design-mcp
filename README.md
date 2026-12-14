@@ -97,7 +97,7 @@ Typical skill-driven flow:
 
 Omit `account` on new artifacts creates/variants to auto-select a quota-safe account (main first). Subsequent
 project-id calls inherit the indexed account, while name-based calls need an explicit
-account for non-main accounts. Defaults are **Opus 5.5 / extra**. Generation consumes usage;
+account for non-main accounts. Defaults are **Fable 5.2 / extra**. Generation consumes usage;
 `design_edit` also runs a turn rather than a free file-write RPC, and sync consumes
 a turn unless its precheck skips (a corrective sync turn consumes more usage).
 
@@ -199,7 +199,7 @@ design/design-system list item.
 ### Login status, quota and selection (0.24.0)
 
 `design_accounts({account?, refresh?, model?})` reports `checkedAt`, the requested model
-(default `opus-5.5`), resolved `thresholds` (including `autoSelect`), `recommended` and
+(default `fable-5.2`), resolved `thresholds` (including `autoSelect`), `recommended` and
 `accounts`. Each account includes `chromeRunning`, `loginWindowOpen`, nullable `loggedIn`,
 `expiresAt`, `emailMasked` (`abc•••@domain`), `tier`, `session`, `publish`, `blocked`,
 `checkedAt`, `stale` and an optional `error`. `recommended` is the first registered account
@@ -241,7 +241,7 @@ records the selected account. No call migrates a project between accounts.
 
 `design_usage` now counts chat-surface `publish_files` / `copy_file` as well as Cowork
 `Artifact` publishes, deduping shared sessions account-wide. Each account entry adds
-`session` and opus-family `blocked` reasons. Mutations dirty the usage cache; terminal
+`session` and `blocked` reasons for the default model, including Fable weekly usage. Mutations dirty the usage cache; terminal
 checks and waited create/iterate calls queue a recount (at most one running and one queued
 per account). Normal usage reads retain the five-minute TTL, but dirty entries recount.
 
@@ -470,7 +470,7 @@ frontmost tab. Generation still uses its composer page.
   Use a family (`opus`, `sonnet`, `haiku`, or `fable`) to select that family's newest
   version from the live composer menu. Pin a version with forms such as
   `fable-5.2`, `opus-5.5`, `opus-5`, `opus 5.0`, `claude-opus-5-5`, or
-  `anthropic/claude-opus-5-5`. Without `model` the server defaults to `opus-5.5`.
+  `anthropic/claude-opus-5-5`. Without `model` the server defaults to `fable-5.2`.
   New family versions become available automatically when
   they appear in the site menu. If a requested version is unavailable, the error lists
   the live menu options. For CLI `create` and `iterate`, pass the same value to `--model`.
@@ -621,7 +621,7 @@ just exit 0 / `ok:true`, to determine sync level. Standalone refuses the option 
   `project/README.md`, checks the index title, rejects leftover migration keys, and requires a
   non-empty `color.tokens` array when source colors exist. One mismatch triggers **at most one**
   corrective turn in the same session. A non-`done` turn or persistent mismatch is `ok: false`.
-- Defaults: **Opus 5.5 / extra / 900000 ms per turn**. Model and effort are explicitly applied
+- Defaults: **Fable 5.2 / extra / 900000 ms per turn**. Model and effort are explicitly applied
   before submission. This consumes account usage and can take minutes; a corrective turn also
   consumes usage. `costUsd`, when available, sums the sync turns' costs.
 - Results: `{ ok, dir, backend: "artifacts", systemName, artifactId, projectId: artifactId,

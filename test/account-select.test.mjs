@@ -41,7 +41,7 @@ test('Given logged out status, when evaluated, then not logged in is reported', 
   assert.ok(blockedReasons(status({ loggedIn: false }), request, thresholds).includes('not logged in'));
 });
 test('Given model inputs, when resolving family, then default and validation match model parser', () => {
-  assert.equal(familyOf(), 'opus');
+  assert.equal(familyOf(), 'fable');
   assert.equal(familyOf('fable'), 'fable');
   assert.throws(() => familyOf('bogus'), /Unknown model/);
 });
@@ -68,6 +68,7 @@ test('Given main weekly exhausted, when selecting, then sub wins with skipped re
 });
 test('Given main Fable exhausted only, when selecting Fable versus opus, then only Fable skips main', async () => {
   const d = selectionDeps({ main: { weeklyPct: 32, fableWeeklyPct: 96, fableWeeklyResetsAt: reset } });
+  assert.equal((await selectAccount({}, d)).account, 'sub');
   assert.equal((await selectAccount({ model: 'fable' }, d)).account, 'sub');
   assert.equal((await selectAccount({ model: 'opus' }, d)).account, 'main');
 });

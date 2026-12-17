@@ -37,6 +37,19 @@ test('Given an idle worker, when iterating asynchronously, then baseline and pro
 // A conversation backed by a Cowork session has no effort control in its composer (measured 2026-11-15);
 // the session keeps the effort it was created with.
 const noEffortControl = async () => { throw new Error('This conversation composer has no effort control.'); };
+test('Given a chat without an indexed workspace or effort control, when iterating, then the workspace effort is used once', async () => {
+  let sent = 0;
+  const deps = iterateDeps({
+    readIndex: () => ({ byArtifact: { id: { surface: 'chat', chatId: 'chat_test' } } }),
+    readChatMessages: async () => [{ index: 1, sender: 'human' }, { index: 2, sender: 'assistant', stop_reason: 'end_turn' }],
+    applyEffortArtifacts: noEffortControl, findWorkspaceSessionId: async () => 'cse_ws',
+    ccrRequest: async (_scope, path) => path.includes('cse_ws') ? { worker_status: 'idle', config: { effort_level: 'xhigh' } } : null,
+    ensureBypassMode: async () => false, sendPrompt: async () => { sent++; },
+  });
+  const actual = await artifactsIterate({ projectId: 'id', prompt: 'change', wait: false }, deps);
+  assert.equal(actual.effort, 'extra');
+  assert.equal(sent, 1);
+});
 test('Given no effort control and a session already at the requested effort, when iterating, then the prompt is sent at that effort', async () => {
   let sent = 0;
   const deps = iterateDeps({ applyEffortArtifacts: noEffortControl, sendPrompt: async () => { sent++; },
@@ -112,7 +125,7 @@ test('Given no submission signal, when the deadline expires, then confirmation f
 test('Given a generating turn, when monitoring, then awaiting input stops checks without approving', async () => {
   let checks = 0;
   const logs = []; // Given
-  await monitorUntilSettled('id', { artifactsCheck: async () => ({ status: checks++ ? 'awaiting_input' : 'generating', files: [] }), delay: async () => {}, beginActivity: () => {}, endActivity: () => {}, logEvent: (event, fields) => logs.push({ event, ...fields }) }); // When
+  await monitorUntilSettled('id', { artifactsCheck: async () => ({ status: checks++ ? 'awaiting_input' : 'generating', files: [] }), delay: async () => {}, beginActivity: () => {}, endActivity: () => {}, scheduleRecount: () => {}, logEvent: (event, fields) => logs.push({ event, ...fields }) }); // When
   assert.equal(checks, 2); // Then
   assert.equal(logs.at(-1).status, 'awaiting_input');
 });

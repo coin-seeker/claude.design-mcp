@@ -82,8 +82,15 @@ export async function artifactsStatus(args = {}, overrides = {}) {
     const entry = deps.readIndex().byArtifact[projectId];
     if (entry?.surface === 'chat' && entry.chatId) {
       const messages = await deps.readChatMessages(scoped, entry.chatId, deps);
+      const { workspaceSessionId } = entry;
+      let session = null;
+      if (workspaceSessionId) {
+        try { session = await deps.ccrRequest(scoped, `/v1/code/sessions/${encodeURIComponent(workspaceSessionId)}`); }
+        catch { session = null; }
+      }
       return { projectId, chats: 1, messages: chatConversation(messages).length, lastMessageRole: chatLastMessageRole(messages),
-        account: currentAccount(), backend: 'artifacts', sessionStatus: null, workerStatus: null };
+        account: currentAccount(), backend: 'artifacts', ...(session ? { workspaceSessionId } : {}),
+        sessionStatus: session?.status ?? null, workerStatus: session?.worker_status ?? null };
     }
     const sessionId = await deps.resolveSessionId(scoped, projectId, deps);
     if (!sessionId) throw new Error(`no Cowork session found for artifact ${projectId}`);

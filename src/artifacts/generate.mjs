@@ -191,7 +191,9 @@ export async function artifactsIterate(args = {}, overrides = {}) {
     const scoped = { ...session, page };
     await deps.openDesignSession(page, chat ?? sessionId, projectId);
     const model = await deps.applyModelArtifacts(page, request);
-    const selectedEffort = await applyIterateEffort(scoped, sessionId, effort, args.effort != null, deps);
+    let workspaceSessionId = chat ? entry.workspaceSessionId
+      ?? await deps.findWorkspaceSessionId(scoped, chat.chatId, deps).catch(() => null) : null;
+    const selectedEffort = await applyIterateEffort(scoped, chat ? workspaceSessionId : sessionId, effort, args.effort != null, deps);
     let echo = {};
     if (args.designSystem !== undefined && args.designSystem !== null) {
       if (!(await deps.pickerState(page)).visible) throw new Error(composer.PICKER_MISSING);
@@ -202,8 +204,9 @@ export async function artifactsIterate(args = {}, overrides = {}) {
       : (await deps.readAllEvents(scoped, sessionId, deps)).filter(isRealPrompt).length;
     await deps.sendPrompt(page, withPublishGuidance(prompt));
     await deps.confirmSubmitted(scoped, chat ?? sessionId, before, deps);
-    const workspaceSessionId = chat ? entry.workspaceSessionId
-      ?? await deps.findWorkspaceSessionId(scoped, chat.chatId, deps).catch(() => null) : null;
+    if (chat && workspaceSessionId === null) {
+      workspaceSessionId = await deps.findWorkspaceSessionId(scoped, chat.chatId, deps).catch(() => null);
+    }
     await bypassPermissions(scoped, projectId, chat ? workspaceSessionId : sessionId, deps);
     deps.updateEntry(projectId, { sessionId, ...(chat ? { surface: chat.surface, chatId: chat.chatId } : {}), ...(workspaceSessionId ? { workspaceSessionId } : {}), lastSubmitSignature: baseline, submittedAt: new Date(deps.now()).toISOString(), promptCountAtSubmit: before + 1 });
     return finishTurn(scoped, { projectId, sessionId, ...chat, model: model.apiId, effort: selectedEffort, echo, baseline, wait: args.wait !== false, timeoutMs: Number(args.timeoutMs ?? 240_000) }, deps);

@@ -8,7 +8,10 @@ import { artifactsCheck } from './check.mjs';
 import { readChatMessages, chatPromptCount } from './chat-turn.mjs';
 
 const WAIT_DEPS = { delay, now: Date.now, ccrRequest, readAllEvents, readChatMessages, artifactsCheck };
-const MONITOR_DEPS = { delay, now: Date.now, artifactsCheck, beginActivity, endActivity, logEvent };
+const MONITOR_DEPS = {
+  delay, now: Date.now, artifactsCheck, beginActivity, endActivity, logEvent,
+  scheduleRecount: (account) => { void import('./usage.mjs').then((m) => m.scheduleRecount(account)).catch(() => {}); },
+};
 const monitors = new Map();
 
 // Fourth argument is the shared DI/options seam, preserving T6's positional public contract.
@@ -61,6 +64,7 @@ export function monitorUntilSettled(projectId, overrides = {}) {
         try {
           const result = await withAccount(account, () => deps.artifactsCheck({ projectId }));
           if (result.status !== 'generating') {
+            try { deps.scheduleRecount(account); } catch { /* A recount failure must not restart polling. */ }
             deps.logEvent('artifacts.monitor_complete', { projectId, status: result.status });
             return;
           }

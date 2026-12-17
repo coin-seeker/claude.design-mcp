@@ -209,6 +209,34 @@ for (const [requested, content, expected] of [['z.html', '<html/>', { text: '<ht
   });
 }
 
+const chatStatusDeps = {
+  ...baseDeps,
+  readIndex: () => ({ byArtifact: { id: { surface: 'chat', chatId: 'chat_test', workspaceSessionId: 'cse_ws' } } }),
+  readChatMessages: async () => [{ index: 1, sender: 'human' }],
+};
+
+test('Given a chat workspace, when reading status, then its session and worker states are returned', async () => {
+  const result = await artifactsStatus({ projectId: 'id' }, {
+    ...chatStatusDeps, ccrRequest: async (_scope, path) => {
+      assert.equal(path, '/v1/code/sessions/cse_ws');
+      return { status: 'active', worker_status: 'idle' };
+    },
+  });
+  assert.equal(result.workspaceSessionId, 'cse_ws');
+  assert.equal(result.sessionStatus, 'active');
+  assert.equal(result.workerStatus, 'idle');
+});
+
+test('Given an unavailable chat workspace, when reading status, then only chat details remain', async () => {
+  const result = await artifactsStatus({ projectId: 'id' }, {
+    ...chatStatusDeps, ccrRequest: async () => { throw new Error('unavailable'); },
+  });
+  assert.equal(result.lastMessageRole, 'user');
+  assert.equal('workspaceSessionId' in result, false);
+  assert.equal(result.sessionStatus, null);
+  assert.equal(result.workerStatus, null);
+});
+
 test('Given descending event pages, when reading status, then messages and last role span cursor pages', async () => {
   const fixture = JSON.parse(readFileSync(new URL('./fixtures/artifacts/events-done.json', import.meta.url)));
   const session = JSON.parse(readFileSync(new URL('./fixtures/artifacts/session-done.json', import.meta.url)));

@@ -248,6 +248,11 @@ and `all` excludes the account for every model. Mutations dirty the usage cache;
 checks and waited create/iterate calls queue a recount (at most one running and one queued
 per account). Normal usage reads retain the five-minute TTL, but dirty entries recount.
 
+**0.25.2:** `design_accounts({includeUsage:false})` checks login without fetching fresh
+quotas, even with `refresh:true`. Usage remains enabled by default. Expired `sessionKey`
+cookies no longer count. `design_login` saves the earliest valid expiry and closes the
+visible login window on cancellation only if the account is still signed out.
+
 **0.25.0:** `design_accounts` returns a top-level `serverVersion`. If it's absent,
 treat the hub as older than 0.25.0. Session setup now reports a logged-out account after
 two consecutive checks without a `sessionKey` cookie or two consecutive HTTP 401 probes

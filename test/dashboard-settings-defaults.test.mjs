@@ -2,16 +2,22 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import test, { after, beforeEach } from 'node:test';
+import test, { after, afterEach, beforeEach } from 'node:test';
 import { artifactsAccounts } from '../src/artifacts/account-status.mjs';
 import { projectEffort, readClaudeDesignDefaults, rememberProjectEffort, resolveEffort, resolveOptionalModel } from '../src/model.mjs';
 import { design_create, design_variants } from '../src/standalone-tools.mjs';
 
 const dir = mkdtempSync(path.join(tmpdir(), 'design-defaults-'));
 const file = path.join(dir, 'dashboard-settings.json');
-process.env.CLAUDE_DESIGN_SETTINGS_CONFIG = file;
+// `node --test test/` may share one process across test files, and every file points the
+// override at its own path on import. Re-point it before each test here and drop the file
+// afterwards, so no other file's test ever reads these settings.
+beforeEach(() => {
+  process.env.CLAUDE_DESIGN_SETTINGS_CONFIG = file;
+  rmSync(file, { force: true });
+});
+afterEach(() => rmSync(file, { force: true }));
 after(() => rmSync(dir, { recursive: true }));
-beforeEach(() => rmSync(file, { force: true }));
 
 const opus = 'anthropic/claude-opus-5-5';
 function save(model = opus, effort = 'high') {

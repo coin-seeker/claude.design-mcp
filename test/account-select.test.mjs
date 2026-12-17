@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { blockedReasons, familyOf, readSelectionConfig, selectAccount } from '../src/artifacts/account-select.mjs';
+import { blockedReasons, blockScope, familyOf, readSelectionConfig, selectAccount } from '../src/artifacts/account-select.mjs';
 
 const thresholds = { publishPct: 95, fiveHourPct: 95, weeklyPct: 95, fableWeeklyPct: 95 };
 const reset = '2026-12-01T00:00:00Z';
@@ -30,6 +30,11 @@ test('Given Fable quota, when model changes, then only Fable blocks', () => {
   assert.deepEqual(blockedReasons(input, request, thresholds), []);
   assert.match(blockedReasons(input, { family: 'fable', turns: 1 }, thresholds)[0], /Fable weekly.*96.*95/);
 });
+for (const [scope, session] of [['none', null], ['fable', { fableWeeklyPct: 100 }], ['all', { weeklyPct: 100, fableWeeklyPct: 100 }]]) {
+  test(`Given quota ${JSON.stringify(session)}, when classifying blocks, then scope is ${scope}`, () => {
+    assert.equal(blockScope(status({ session }), {}, thresholds), scope);
+  });
+}
 test('Given insufficient publish headroom, when variants requested, then publish blocks', () => {
   assert.match(blockedReasons(status({ publish: { publishes: 180, limit: 200, remaining: 20, resetsAt: reset } }), { family: 'opus', turns: 3 }, thresholds)[0], /publish.*180.*95.*30.*2026-12-01/);
 });

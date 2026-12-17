@@ -54,11 +54,47 @@ function deps(patch = {}) {
     },
     fetchImpl: async (url) => ({ ok: url.includes(':9377/') }),
     readCache: () => ({}), writeCache: () => {}, now: () => NOW,
+    readAccountState: () => null,
     readIndex: () => ({ byArtifact: {} }), readSessionQuota: async () => null, writeAccountState: () => {},
     readSelectionConfig: () => ({ thresholds: { publishPct: 95, fiveHourPct: 95, weeklyPct: 95, fableWeeklyPct: 95 } }),
     ...patch,
   };
 }
+
+test('Given a logged-out account, when reporting cached usage, then all models are blocked', async () => {
+  resetUsageMemory();
+  const d = deps({ readAccountState: () => ({ loggedIn: false }) });
+  const [out] = (await artifactsUsage({ account: 'main', cacheOnly: true }, d)).accounts;
+  assert.ok(out.blocked.includes('not logged in'));
+  assert.equal(out.blockedScope, 'all');
+});
+
+test('Given stale logged-out state, when an explicit recount succeeds, then the account is not blocked as logged out', async () => {
+  resetUsageMemory();
+  const d = deps({ readAccountState: () => ({ loggedIn: false }) });
+  const [out] = (await artifactsUsage({ account: 'main', refresh: true }, d)).accounts;
+  assert.equal(out.stale, false);
+  assert.ok(!out.blocked.includes('not logged in'));
+  assert.equal(out.blockedScope, 'none');
+});
+
+test('Given interleaved recounts, when sub finishes before main, then both accounts survive', async () => {
+  resetUsageMemory();
+  let store = {};
+  const recount = (account) => {
+    const gate = Promise.withResolvers();
+    const d = deps({ readCache: () => ({ ...store }), writeCache: (accounts) => { store = accounts; },
+      ensureSession: () => gate.promise });
+    return { done: artifactsUsage({ account, refresh: true }, d), release: () => gate.resolve({ org: account }) };
+  };
+  const main = recount('main');
+  const sub = recount('sub');
+  sub.release();
+  await sub.done;
+  main.release();
+  await main.done;
+  assert.deepEqual(Object.keys(store).sort(), ['main', 'sub']);
+});
 
 test('Given no account, when counting, then running Chromes are recounted and others return the stale cache', async () => {
   resetUsageMemory();
@@ -67,7 +103,7 @@ test('Given no account, when counting, then running Chromes are recounted and ot
   assert.equal(out.limit, 200);
   assert.equal(out.resetsAt, '2026-10-21T00:00:00.000Z');
   const [main, sub] = out.accounts;
-  assert.deepEqual({ ...main, checkedAt: undefined }, { account: 'main', publishes: 2, remaining: 198, limitHit: false, projects: [{ projectId: 'a1', name: 'today', publishes: 2 }], unresolved: 1, checkedAt: undefined, stale: false, session: null, blocked: [] });
+  assert.deepEqual({ ...main, checkedAt: undefined }, { account: 'main', publishes: 2, remaining: 198, limitHit: false, projects: [{ projectId: 'a1', name: 'today', publishes: 2 }], unresolved: 1, checkedAt: undefined, stale: false, session: null, blocked: [], blockedScope: 'none' });
   assert.deepEqual([sub.account, sub.publishes, sub.remaining, sub.stale], ['sub', 12, 188, true]);
   assert.equal(d.requests.filter((url) => url.includes('/events')).length, 1, 'pages stop once an event predates midnight');
 });
@@ -130,9 +166,10 @@ test('Given indexed chat-only artifacts sharing a session, when counted, then th
 });
 test('Given only Fable quota is exhausted, when reporting usage, then it blocks the default model', async () => {
   resetUsageMemory();
-  const d = deps({ readSessionQuota: async () => ({ weeklyPct: 32, fableWeeklyPct: 96 }) });
+  const d = deps({ readSessionQuota: async () => ({ weeklyPct: 69, fableWeeklyPct: 100 }) });
   const [out] = (await artifactsUsage({ account: 'main' }, d)).accounts;
-  assert.match(out.blocked[0], /Fable weekly.*96.*95/);
+  assert.match(out.blocked[0], /Fable weekly.*100.*95/);
+  assert.equal(out.blockedScope, 'fable');
 });
 test('Given transient quota failure, when recounting publishes, then account-state retains its last known quota', async () => {
   resetUsageMemory();

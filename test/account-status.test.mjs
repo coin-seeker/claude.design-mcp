@@ -44,8 +44,11 @@ for (const options of [{}, { refresh: false, explicit: false }, { refresh: 1, ex
 }
 for (const options of [{}, { refresh: true }]) {
   test(`Given Chrome with no session cookie ${JSON.stringify(options)}, when probing, then logged out is a fresh observation`, async () => {
-    const d = deps({ readCookieMetadata: async () => ({ loggedIn: false, expiresAt: null }) });
+    const d = deps({ readAccountState: () => ({ session: { weeklyPct: 100 } }),
+      readCookieMetadata: async () => ({ loggedIn: false, expiresAt: null }) });
     const out = await probeAccount('main', options, d);
+    assert.equal(out.session, null);
+    assert.equal(out.blockedScope, 'all');
     assert.deepEqual([out.loggedIn, out.stale, out.checkedAt], [false, false, new Date(now).toISOString()]);
     assert.equal(d.calls.filter(([name]) => name === 'ensure').length, 0);
   });
@@ -69,6 +72,8 @@ test('Given only main exceeds Fable quota, when listing accounts without a model
   const d = deps({ readAccountState: (account) => ({ session: { fableWeeklyPct: account === 'main' ? 96 : 20 } }) });
   const out = await artifactsAccounts({}, d);
   assert.equal(out.recommended, 'sub');
+  assert.equal(out.serverVersion, '0.25.0');
+  assert.deepEqual(out.accounts.map((item) => item.blockedScope), ['fable', 'none']);
   assert.equal(out.model, 'fable-5.2');
   assert.match(out.accounts[0].blocked[0], /Fable weekly/);
   assert.deepEqual(out.thresholds, { autoSelect: true, ...thresholds });
@@ -83,6 +88,7 @@ test('Given auto-select switched off, when listing accounts, then recommendation
 test('Given stale cookie rejected by API, when probing, then logged out blocks selection', async () => {
   const d = deps({ ensureSession: async () => { throw new NotLoggedInError('expired'); } });
   const out = await probeAccount('main', { refresh: true }, d);
+  assert.equal(out.expiresAt, null);
   assert.equal(out.loggedIn, false);
   assert.ok(out.blocked.includes('not logged in'));
 });

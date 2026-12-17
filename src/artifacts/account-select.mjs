@@ -41,6 +41,12 @@ export function blockedReasons(status, { family = familyOf(), turns }, threshold
   return reasons;
 }
 
+export function blockScope(status, { turns = 1 } = {}, thresholds) {
+  if (blockedReasons(status, { family: null, turns }, thresholds).length) return 'all';
+  if (blockedReasons(status, { family: 'fable', turns }, thresholds).length) return 'fable';
+  return 'none';
+}
+
 export async function selectAccount({ model, turns = 1 } = {}, overrides = {}) {
   const deps = { readSelectionConfig, listAccounts, probeAccount, artifactsUsage, now: Date.now, ...overrides };
   const config = deps.readSelectionConfig();

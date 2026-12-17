@@ -1,5 +1,6 @@
 import { accountConfig, listAccounts, withAccount } from '../accounts.mjs';
 import { DEFAULT_MODEL } from '../model.mjs';
+import { SERVER_VERSION } from '../version.mjs';
 import { readAccountState, writeAccountState, maskEmail } from '../account-state.mjs';
 import { beginActivity, endActivity } from '../idle-close.mjs';
 import { readChromeMode } from '../chrome-launch.mjs';
@@ -7,7 +8,7 @@ import { ensureSession, withRpcPage, NotLoggedInError } from '../session.mjs';
 import { designApiRequest } from './api.mjs';
 import { readSessionQuota } from './quota.mjs';
 import { artifactsUsage } from './usage.mjs';
-import { blockedReasons, familyOf, readSelectionConfig } from './account-select.mjs';
+import { blockedReasons, blockScope, familyOf, readSelectionConfig } from './account-select.mjs';
 import { readCookieMetadata } from './account-cookies.mjs';
 
 const DEPS = { accountConfig, listAccounts, withAccount, readAccountState, writeAccountState, beginActivity, endActivity,
@@ -46,6 +47,7 @@ export async function probeAccount(account, options = {}, overrides = {}) {
         if (chromeRunning) {
           loginWindowOpen = await deps.readChromeMode(config.profile) === 'visible';
           Object.assign(state, await deps.readCookieMetadata(config.port, { fetchImpl: deps.fetchImpl }));
+          if (state.loggedIn === false) state.session = null;
           if (!active || state.loggedIn === false) stale = false;
         }
         if (active && !loginWindowOpen && (!chromeRunning || state.loggedIn === true)) {
@@ -69,6 +71,7 @@ export async function probeAccount(account, options = {}, overrides = {}) {
       } catch (cause) {
         if (cause instanceof NotLoggedInError) {
           state.loggedIn = false;
+          state.expiresAt = null;
           state.session = null;
           state.checkedAt = new Date(deps.now()).toISOString();
           stale = false;
@@ -79,9 +82,12 @@ export async function probeAccount(account, options = {}, overrides = {}) {
       const entry = usage.accounts.find((item) => item.account === account);
       const publish = { publishes: entry?.publishes ?? 0, remaining: entry?.remaining ?? usage.limit,
         limit: usage.limit, limitHit: entry?.limitHit ?? false, checkedAt: entry?.checkedAt ?? null, stale: entry?.stale ?? true };
-      const blocked = blockedReasons({ ...state, publish: { ...publish, resetsAt: usage.resetsAt } },
-        { family: options.family, turns: options.turns ?? 1 }, deps.readSelectionConfig().thresholds);
-      return { account, chromeRunning, loginWindowOpen, ...state, tier: state.session?.tier ?? null, publish, blocked, stale,
+      const status = { ...state, publish: { ...publish, resetsAt: usage.resetsAt } };
+      const { thresholds } = deps.readSelectionConfig();
+      const turns = options.turns ?? 1;
+      const blocked = blockedReasons(status, { family: options.family, turns }, thresholds);
+      const blockedScope = blockScope(status, { turns }, thresholds);
+      return { account, chromeRunning, loginWindowOpen, ...state, tier: state.session?.tier ?? null, publish, blocked, blockedScope, stale,
         ...(error ? { error } : state.loggedIn === true && !state.session ? { error: 'quota unknown' } : {}) };
     } finally { if (active) deps.endActivity(account); }
   });
@@ -94,7 +100,7 @@ export async function artifactsAccounts(args = {}, overrides = {}) {
   const names = args.account === undefined ? deps.listAccounts() : [args.account];
   const accounts = await Promise.all(names.map((account) => deps.probeAccount(account,
     { refresh: args.refresh === true, explicit: args.account !== undefined, family }, deps)));
-  return { checkedAt: new Date(deps.now()).toISOString(), model: args.model || DEFAULT_MODEL, thresholds: { autoSelect: config.autoSelect, ...config.thresholds },
+  return { serverVersion: SERVER_VERSION, checkedAt: new Date(deps.now()).toISOString(), model: args.model || DEFAULT_MODEL, thresholds: { autoSelect: config.autoSelect, ...config.thresholds },
     // Auto-select off means design_create always uses main; the recommendation must agree.
     recommended: config.autoSelect ? accounts.find((item) => item.blocked.length === 0)?.account ?? null : 'main', accounts };
 }

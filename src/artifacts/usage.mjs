@@ -9,8 +9,8 @@ import { ccrRequest, frameRequest } from './api.mjs';
 import { resolveTypeSlugs } from './types.mjs';
 import { readIndex } from './index-store.mjs';
 import { readSessionQuota } from './quota.mjs';
-import { writeAccountState } from '../account-state.mjs';
-import { blockedReasons, readSelectionConfig } from './account-select.mjs';
+import { readAccountState, writeAccountState } from '../account-state.mjs';
+import { blockedReasons, blockScope, readSelectionConfig } from './account-select.mjs';
 import { collectItems, sessionsFor, isPublishTool } from './usage-sessions.mjs';
 import { dirtyAt, scheduleRecount as queueRecount } from './usage-dirty.mjs';
 export { isPublishInput } from './usage-sessions.mjs';
@@ -25,7 +25,7 @@ const memory = new Map();
 
 const USAGE_DEPS = {
   ensureSession, withRpcPage, ccrRequest, frameRequest, resolveTypeSlugs, listAccounts, accountConfig, withAccount,
-  now: Date.now, fetchImpl: fetch, readCache, writeCache, readIndex, readSessionQuota, writeAccountState, readSelectionConfig,
+  now: Date.now, fetchImpl: fetch, readCache, writeCache, readIndex, readSessionQuota, readAccountState, writeAccountState, readSelectionConfig,
 };
 
 const cachePath = () => path.join(expandHome(process.env.CLAUDE_DESIGN_STATE_DIR || '~/.cache/claude-design-mcp'), 'usage.json');
@@ -146,15 +146,17 @@ async function cdpUp(account, deps) {
   }
 }
 
-function present(entry, account, window, stale, thresholds, error) {
+function present(entry, account, window, stale, thresholds, loggedIn, error) {
   const current = entry?.day === window.day ? entry : null;
   const publishes = current?.publishes ?? 0;
   const limitHit = publishes >= DAILY_PUBLISH_LIMIT || (current?.rejections ?? 0) > 0;
   const remaining = limitHit ? 0 : DAILY_PUBLISH_LIMIT - publishes;
   const session = current?.session ?? null;
+  const status = { loggedIn, publish: { publishes, remaining, limitHit, limit: DAILY_PUBLISH_LIMIT, resetsAt: window.resetsAt }, session };
   return {
     account, publishes, remaining, limitHit, session,
-    blocked: blockedReasons({ loggedIn: true, publish: { publishes, remaining, limitHit, limit: DAILY_PUBLISH_LIMIT, resetsAt: window.resetsAt }, session }, { turns: 1 }, thresholds),
+    blocked: blockedReasons(status, { turns: 1 }, thresholds),
+    blockedScope: blockScope(status, { turns: 1 }, thresholds),
     projects: current?.projects ?? [], unresolved: current?.unresolved ?? 0, checkedAt: current?.checkedAt ?? null, stale,
     ...(error ? { error } : {}),
   };
@@ -169,23 +171,28 @@ export async function artifactsUsage(args = {}, overrides = {}) {
   const explicit = typeof args.account === 'string' && args.account.trim() ? [args.account.trim()] : null;
   const accounts = explicit ?? deps.listAccounts();
   const cache = deps.readCache();
+  const recounted = {};
   const result = [];
   for (const account of accounts) {
     const known = memory.get(account) ?? cache[account];
-    if (args.cacheOnly === true) { result.push(present(known, account, window, true, thresholds)); continue; }
+    const loggedIn = deps.readAccountState(account)?.loggedIn ?? null;
+    if (args.cacheOnly === true) { result.push(present(known, account, window, true, thresholds, loggedIn)); continue; }
     const fresh = known?.day === window.day && Date.parse(known.checkedAt) > dirtyAt(account) && deps.now() - Date.parse(known.checkedAt) < USAGE_TTL_MS;
-    if (fresh && args.refresh !== true) { result.push(present(known, account, window, false, thresholds)); continue; }
-    if (!explicit && !(await cdpUp(account, deps))) { result.push(present(known, account, window, true, thresholds)); continue; }
+    if (fresh && args.refresh !== true) { result.push(present(known, account, window, false, thresholds, loggedIn)); continue; }
+    if (!explicit && !(await cdpUp(account, deps))) { result.push(present(known, account, window, true, thresholds, loggedIn)); continue; }
     try {
       const counted = await deps.withAccount(account, () => countAccount(account, window, deps));
       memory.set(account, counted);
-      cache[account] = counted;
-      result.push(present(counted, account, window, false, thresholds));
+      recounted[account] = counted;
+      // A successful count ran on a live session, so a persisted logged-out flag is stale.
+      result.push(present(counted, account, window, false, thresholds, true));
     } catch (error) {
-      result.push(present(known, account, window, true, thresholds, String(error?.message ?? error)));
+      result.push(present(known, account, window, true, thresholds, loggedIn, String(error?.message ?? error)));
     }
   }
-  try { if (!args.cacheOnly) deps.writeCache(cache); } catch { /* The cache is an optimisation; counts are still returned. */ }
+  try {
+    if (!args.cacheOnly && Object.keys(recounted).length) deps.writeCache({ ...deps.readCache(), ...recounted });
+  } catch { /* The cache is an optimisation; counts are still returned. */ }
   return { day: window.day, resetsAt: window.resetsAt, limit: DAILY_PUBLISH_LIMIT, accounts: result };
 }
 

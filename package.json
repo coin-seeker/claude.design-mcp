@@ -8,8 +8,14 @@
   "bin": {
     "claude.design-mcp": "src/server.mjs"
   },
+  "worktreeGate": {
+    "stages": ["check:syntax"]
+  },
   "scripts": {
-    "start": "node src/server.mjs"
+    "start": "node src/server.mjs",
+    "check:syntax": "find src scripts -name '*.mjs' -print0 | xargs -0 -n1 node --check",
+    "test": "node --test test/",
+    "gate": "bun run check:syntax"
   },
   "dependencies": {
     "playwright-core": "^1.61.1"

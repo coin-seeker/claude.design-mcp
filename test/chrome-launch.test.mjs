@@ -191,3 +191,16 @@ test('Given a signed-in headless Chrome, when login is requested, then no window
   assert.equal(session.org, 'org-1');
   assert.equal(await mode(dir), 'headless');
 });
+
+test('concurrent session requests share one attach after a cached browser disconnects', async (t) => {
+  await profile(t, undefined);
+  const chrome = fakeChrome({ up: true });
+  const cached = await ensureSession({ ...chrome, force: true });
+  cached.browser.isConnected = () => false;
+  const before = chrome.browsers.length;
+
+  const [first, second] = await Promise.all([ensureSession(chrome), ensureSession(chrome)]);
+
+  assert.equal(chrome.browsers.length, before + 1);
+  assert.equal(first, second);
+});

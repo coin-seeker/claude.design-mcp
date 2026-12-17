@@ -240,10 +240,19 @@ prefixed `[account auto-selected: <name>; skipped: <a(reasons)…|none>] ` and h
 records the selected account. No call migrates a project between accounts.
 
 `design_usage` now counts chat-surface `publish_files` / `copy_file` as well as Cowork
-`Artifact` publishes, deduping shared sessions account-wide. Each account entry adds
-`session` and `blocked` reasons for the default model, including Fable weekly usage. Mutations dirty the usage cache; terminal
+`Artifact` publishes, deduping shared sessions account-wide. Each entry includes `session`
+and `blocked`, the reasons the default model is unavailable. Both `design_usage` and
+`design_accounts` report `blockedScope` per account: `none` means no block, `fable`
+excludes only Fable from automatic selection (Opus, Sonnet and Haiku remain eligible),
+and `all` excludes the account for every model. Mutations dirty the usage cache; terminal
 checks and waited create/iterate calls queue a recount (at most one running and one queued
 per account). Normal usage reads retain the five-minute TTL, but dirty entries recount.
+
+**0.25.0:** `design_accounts` returns a top-level `serverVersion`. If it's absent,
+treat the hub as older than 0.25.0. Session setup now reports a logged-out account after
+two consecutive checks without a `sessionKey` cookie or two consecutive HTTP 401 probes
+instead of waiting the full 45 seconds. Concurrent `ensureSession` calls share one
+in-flight operation per account and visibility mode (singleflight).
 
 Sync a package to another account with `node src/server.mjs sync <dir> --account <name>` or
 `design_system_sync({dir:"<dir>", account:"<name>"})`. Main keeps the existing
@@ -338,13 +347,13 @@ Re-review this verdict if any of these conditions occurs:
 | `design_preview` | Render project HTML to a PNG — `projectId` or `name`, `path?` (query/hash allowed), `dir?`, `width?`, `height?`, `clip?` |
 | `design_get` | Read one file from a project — `projectId`, `path` |
 | `design_status` | Report a project's chat/turn state — `projectId` |
-| `design_check` | Poll an asynchronous generation — `projectId`; artifacts status mapping above (session-first, 1–3 requests, one retry on transient timeout), `checkPath: "artifacts"`; standalone may recover via `held`, `rpc`, or `ui` |
+| `design_check` | Poll by `projectId`. Artifacts use the status mapping above (session-first, 1 to 3 requests, one retry on transient timeout), `checkPath: "artifacts"`. Set `waitSec` (0 to 240, 0 checks once) to recheck every 15 seconds while `generating` and return immediately on any other status. Only calls with `waitSec` report `waitedSec` (seconds spent sleeping). `includeFiles` defaults to `true`; `false` omits `files` but keeps `fileCount` and `progress` (worker status, status bucket, last event time, elapsed seconds, change since submission and file count). Standalone may recover via `held`, `rpc`, or `ui` |
 | `design_edit` | Verified literal file edits via a usage-consuming Cowork turn (standalone: direct RPC) — `projectId`, `path`, `edits` |
 | `design_delete` | Delete a project — `projectId`, `confirm` (must be `true`; the call is rejected without it) |
 | `design_system_sync` | Create or update a **Design System artifact** through a usage-consuming Cowork turn — `dir`, `model?`, `effort?`, `timeoutMs?` (standalone: Claude Code `/design-sync`) |
 | `design_system_list` | List Design System instances (name + id + optional publication/default fields); standalone follows the project list |
 | `design_history` | Read prompt turns, assistant replies and turn results for an artifact; artifacts backend only |
-| `design_usage` | Today's Artifact publish count per account (limit 200, resets UTC midnight) — `account?` (count that account, may launch its Chrome), `refresh?`; without `account` only accounts with a running Chrome are recounted, others return the cached count with `stale: true`. A `publish 429` seen today marks the account `limitHit`. Cached 5 min in memory and `~/.cache/claude-design-mcp/usage.json`; artifacts backend only |
+| `design_usage` | Today's Artifact publish count per account (limit 200, resets UTC midnight). `account?` counts that account and may launch its Chrome; `refresh?` forces a recount for eligible accounts. Without `account`, only accounts with a running Chrome are recounted; others return the cached count with `stale: true`. A `publish 429` seen today marks the account `limitHit`. For `blocked` and `blockedScope`, `loggedIn` comes from persisted account state, but a successful recount counts as signed in. Cached 5 min in memory and `~/.cache/claude-design-mcp/usage.json`; artifacts backend only |
 
 Every tool also accepts an optional `caller` object — `{ directory, sessionID, agent, project? }` — that
 the MCP client may inject to say who is calling. It is never a generation argument: the dispatcher strips
@@ -531,14 +540,18 @@ node src/server.mjs create "카드 UI" my-card --no-wait --model opus --without-
 
 # 2. Continue with other work...
 
-# 3. Poll for completion (every 2-5 minutes is recommended)
-node src/server.mjs check <projectId>
-# → { status: "done", files: [...] }
+# 3. Call the MCP tool. Repeat sequentially while the status is generating.
+# design_check({projectId, waitSec:180, includeFiles:false})
+# → { status: "done", waitedSec: 15, fileCount: 1, progress: {...} }
 
 # 4. Pull and preview the finished design
 node src/server.mjs pull <projectId>
 node src/server.mjs preview <projectId>
 ```
+
+`notifications/cancelled` stops a `design_check` wait early. The shared hub can't
+attribute an explicit cancellation to a single client, so the server still sends the
+response and records the call in history.
 
 ## Requirements
 

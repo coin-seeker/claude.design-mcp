@@ -165,6 +165,9 @@ test('Given fixture session and manifest, when artifactsCheck runs, then C2 outp
   const actual = await artifactsCheck({ projectId: 'id' }, checkDeps());
   assert.deepEqual(actual, {
     projectId: 'id', sessionId: 'cse_fixture', backend: 'artifacts', status: 'done',
+    fileCount: 1,
+    progress: { workerStatus: session.worker_status, statusBucket: session.status_bucket, lastEventAt: session.last_event_at,
+      elapsedSec: null, changedFromSubmit: true, fileCount: 1 },
     files: [{ path: 'Main.dc.html', size: 30, sha256: 'hash' }], lastMessageRole: 'assistant',
     answeredQuestions: false, checkPath: 'artifacts', signature, remoteUpdatedAt: '2026-10-09T14:04:56.000Z', numTurns: 7, costUsd: 0.48612279999999997,
   });

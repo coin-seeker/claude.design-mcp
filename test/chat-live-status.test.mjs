@@ -142,7 +142,7 @@ test('Given uncached Chat workspace, when checking, then it is cached and CCR ov
   assert.equal(result.status, 'generating'); // Then
   assert.deepEqual(patches, [['id', { workspaceSessionId: 'cse_found' }]]);
   assert.deepEqual(paths, ['/v1/code/sessions/cse_found']);
-  assert.deepEqual(Object.keys(result).sort(), ['answeredQuestions', 'backend', 'checkPath', 'files', 'lastMessageRole', 'projectId', 'remoteUpdatedAt', 'signature', 'status'].sort());
+  assert.deepEqual(Object.keys(result).sort(), ['answeredQuestions', 'backend', 'checkPath', 'fileCount', 'files', 'lastMessageRole', 'progress', 'projectId', 'remoteUpdatedAt', 'signature', 'status'].sort());
 });
 
 test('Given cached workspace, when checking, then conversation discovery is skipped', async () => {

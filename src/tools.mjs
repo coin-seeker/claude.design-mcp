@@ -90,7 +90,7 @@ const ARTIFACTS_DESCRIPTIONS = {
   design_get: 'Read artifact file. Background API.',
   design_status: 'Conversation summary/last role. Background API.',
   design_history: 'Prompt turns (incl. typed in claude.ai) with cost. Background API.',
-  design_check: 'API status: generating|awaiting_input|done|no_output|interrupted|stalled. Tool permission prompts are auto-approved (autoApproved); questions stay awaiting_input. Never auto-resume.',
+  design_check: 'API status: generating|awaiting_input|done|no_output|interrupted|stalled. Tool permission prompts are auto-approved (autoApproved); questions stay awaiting_input. Never auto-resume. waitSec ≤240 waits server-side while generating (bounded, cancellable); includeFiles:false trims output; progress reports worker state and elapsed time.',
   design_edit: 'Verified literal file edits via Cowork/chat turn; consumes usage.',
   design_delete: 'Delete artifact. Requires confirm:true and explicit user request. Background API.',
   design_variants: 'Async artifacts, max 3 concurrent; poll ids with design_check. Require designSystem XOR withoutDesignSystem:true. No preview.',
@@ -105,16 +105,23 @@ const ARTIFACTS_PROPERTIES = {
   model: `Default ${DEFAULT_MODEL}.`,
 };
 
+const ARTIFACTS_EXTRA_PROPERTIES = {
+  design_check: {
+    waitSec: { type: 'integer', minimum: 0, maximum: 240, description: 'Bounded server-side wait: re-check every 15s while generating, up to this many seconds (0 = single check). Returns immediately on any other status; response adds waitedSec.' },
+    includeFiles: { type: 'boolean', description: 'false omits files (fileCount and progress remain). Default true.' },
+  },
+};
+
 export function buildTools(backend) {
   if (backend === 'standalone') return STANDALONE_TOOLS;
   return STANDALONE_TOOLS.map((tool) => ({
     ...tool,
     description: ARTIFACTS_DESCRIPTIONS[tool.name],
-    inputSchema: { ...tool.inputSchema, properties: Object.fromEntries(
-      Object.entries(tool.inputSchema.properties).map(([name, property]) => [name,
-        ARTIFACTS_PROPERTIES[name]
-          ? { ...property, description: ARTIFACTS_PROPERTIES[name] } : property]),
-    ) },
+    inputSchema: { ...tool.inputSchema, properties: {
+      ...Object.fromEntries(Object.entries(tool.inputSchema.properties).map(([name, property]) => [name,
+        ARTIFACTS_PROPERTIES[name] ? { ...property, description: ARTIFACTS_PROPERTIES[name] } : property])),
+      ...ARTIFACTS_EXTRA_PROPERTIES[tool.name],
+    } },
   }));
 }
 

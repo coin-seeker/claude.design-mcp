@@ -70,7 +70,8 @@ test('Given Chat check, when a human is awaiting a reply, then user role and str
   const result = await artifactsCheck({ projectId: ID }, deps); // When
   assert.equal(result.lastMessageRole, 'user'); // Then
   assert.equal(result.status, 'generating');
-  assert.deepEqual(Object.keys(result).sort(), ['answeredQuestions', 'backend', 'checkPath', 'files', 'lastMessageRole', 'projectId', 'remoteUpdatedAt', 'signature', 'status'].sort());
+  assert.deepEqual(Object.keys(result).sort(), ['answeredQuestions', 'backend', 'checkPath', 'fileCount', 'files', 'lastMessageRole', 'progress', 'projectId', 'remoteUpdatedAt', 'signature', 'status'].sort());
+  assert.deepEqual(result.progress, { workerStatus: null, statusBucket: null, lastEventAt: null, elapsedSec: null, changedFromSubmit: true, fileCount: 1 });
 });
 
 for (const messages of [[human], [human, done]]) test(`Given Chat status ending with ${messages.at(-1).sender}, when reading status, then dashboard role and null worker state are returned`, async () => {

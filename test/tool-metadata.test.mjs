@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { buildTools, STANDALONE_IMPL } from '../src/tools.mjs';
+import { SERVER_VERSION } from '../src/version.mjs';
 const TOOLS = buildTools('standalone');
 
 test('Given focus-free tools, when advertising them, then metadata names the no-visible-navigation contract', () => {
@@ -11,10 +12,25 @@ test('Given focus-free tools, when advertising them, then metadata names the no-
   assert.match(TOOLS.find((tool) => tool.name === 'design_check').description, /RPC-first/);
 });
 
-test('Given published package metadata, when reading version, then it is 0.24.1', async () => {
+test('package and server share the 0.25.0 release version', async () => {
   const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.version, '0.24.1');
-  assert.match(await readFile(new URL('../src/server.mjs', import.meta.url), 'utf8'), /version: '0\.24\.1'/);
+  const server = await readFile(new URL('../src/server.mjs', import.meta.url), 'utf8');
+  assert.equal(pkg.version, SERVER_VERSION);
+  assert.equal(SERVER_VERSION, '0.25.0');
+  assert.match(server, /SERVER_VERSION/);
+  assert.doesNotMatch(server, /'0\.24\.1'/);
+});
+
+test('only artifacts design_check advertises bounded wait and file selection', () => {
+  const properties = (backend) => buildTools(backend).find((tool) => tool.name === 'design_check').inputSchema.properties;
+  const artifacts = properties('artifacts');
+  const standalone = properties('standalone');
+  assert.equal(artifacts.waitSec.type, 'integer');
+  assert.equal(artifacts.waitSec.minimum, 0);
+  assert.equal(artifacts.waitSec.maximum, 240);
+  assert.equal(artifacts.includeFiles.type, 'boolean');
+  assert.equal(Object.hasOwn(standalone, 'waitSec'), false);
+  assert.equal(Object.hasOwn(standalone, 'includeFiles'), false);
 });
 
 test('Given sync tool catalogs, when advertising verifyOnly, then its read-only artifacts contract is explicit', () => {

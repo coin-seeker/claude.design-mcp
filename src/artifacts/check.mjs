@@ -3,7 +3,7 @@ import { ensureSession } from '../session.mjs';
 import { withRpcPage } from '../operation-pages.mjs';
 import { ccrRequest, ArtifactsHttpError } from './api.mjs';
 import { readIndex, updateEntry } from './index-store.mjs';
-import { classifyArtifactTurn, readAllEvents, readTurnEvents, FINISHED_BUCKETS, isActivelyWorking } from './turn.mjs';
+import { classifyArtifactTurn, readAllEvents, readTurnEvents, EMPTY_SIGNATURE, FINISHED_BUCKETS, isActivelyWorking } from './turn.mjs';
 import { readChatMessages, classifyChatTurn, findChatWorkspace } from './chat-turn.mjs';
 import { approvePendingTools } from './auto-approve.mjs';
 import { logEvent } from '../log.mjs';
@@ -32,6 +32,32 @@ const CHECK_DEPS = {
 
 export async function artifactsCheck(args = {}, overrides = {}) {
   const deps = { ...CHECK_DEPS, ...overrides };
+  const waitSec = Math.min(240, Math.max(0, Math.trunc(Number(args.waitSec) || 0)));
+  const includeFiles = args.includeFiles !== false;
+  const { signal } = deps;
+  const started = deps.now();
+  let waitedMs = 0;
+  let result = await checkWithRetry(args, deps);
+  while (waitSec > 0 && result.status === 'generating' && !signal?.aborted) {
+    const remaining = waitSec * 1000 - (deps.now() - started);
+    if (remaining <= 0) break;
+    const delayMs = Math.min(15_000, remaining);
+    try {
+      await deps.delay(delayMs, undefined, signal ? { signal } : undefined);
+    } catch (error) {
+      if (error?.name === 'AbortError') break;
+      throw error;
+    }
+    waitedMs += delayMs;
+    if (signal?.aborted) break;
+    result = await checkWithRetry(args, deps);
+  }
+  if (args.waitSec !== undefined) result.waitedSec = Math.round(waitedMs / 1000);
+  if (!includeFiles) delete result.files;
+  return result;
+}
+
+async function checkWithRetry(args, deps) {
   const projectId = String(args.projectId ?? '').trim();
   if (!projectId) throw new Error('projectId is required');
   try {
@@ -55,6 +81,27 @@ async function autoApprove(scoped, projectId, sessionId, state, deps) {
     deps.logEvent('artifacts.auto_approve_failed', { projectId, sessionId, error: String(error?.message ?? error) });
     return state;
   }
+}
+
+function checkResult({ state, entry, manifest, signature, now }, turn) {
+  const files = manifest.files.filter(({ path }) => path.startsWith('project/'))
+    .map(({ path, size, sha256 }) => ({ path: path.slice('project/'.length), size, sha256 }));
+  const fileCount = files.length;
+  const submittedAt = Date.parse(entry?.submittedAt);
+  const progress = {
+    workerStatus: state?.worker_status ?? null,
+    statusBucket: state?.status_bucket ?? null,
+    lastEventAt: state?.last_event_at ?? null,
+    elapsedSec: Number.isFinite(submittedAt) ? Math.max(0, Math.floor((now - submittedAt) / 1000)) : null,
+    changedFromSubmit: entry?.lastSubmitSignature == null ? null
+      : signature !== EMPTY_SIGNATURE && signature !== entry.lastSubmitSignature,
+    fileCount,
+  };
+  return {
+    backend: 'artifacts', ...turn, ...(state?.autoApproved ? { autoApproved: state.autoApproved } : {}),
+    files, fileCount, progress, answeredQuestions: false, checkPath: 'artifacts', signature,
+    remoteUpdatedAt: new Date(manifest.updatedAt).toISOString(),
+  };
 }
 
 async function checkOnce(args, deps) {
@@ -91,13 +138,7 @@ async function checkOnce(args, deps) {
           deps.logEvent('artifacts.chat_liveness_unavailable', { projectId, error: error.name });
         }
       }
-      return {
-        projectId, backend: 'artifacts', ...turn, ...(state?.autoApproved ? { autoApproved: state.autoApproved } : {}),
-        files: manifest.files.filter(({ path }) => path.startsWith('project/'))
-          .map(({ path, size, sha256 }) => ({ path: path.slice('project/'.length), size, sha256 })),
-        answeredQuestions: false, checkPath: 'artifacts', signature,
-        remoteUpdatedAt: new Date(manifest.updatedAt).toISOString(),
-      };
+      return checkResult({ state, entry: indexed, manifest, signature, now: deps.now() }, { projectId, ...turn });
     }
     const sessionId = await deps.resolveSessionId(scoped, projectId);
     if (!sessionId) throw new Error(`no Cowork session found for artifact ${projectId}`);
@@ -115,12 +156,6 @@ async function checkOnce(args, deps) {
       session: state, events, signature, submitSignature: entry?.lastSubmitSignature,
       now: deps.now(), stallMs: deps.stallMs,
     });
-    return {
-      projectId, sessionId, backend: 'artifacts', ...turn, ...(state.autoApproved ? { autoApproved: state.autoApproved } : {}),
-      files: manifest.files.filter(({ path }) => path.startsWith('project/'))
-        .map(({ path, size, sha256 }) => ({ path: path.slice('project/'.length), size, sha256 })),
-      answeredQuestions: false, checkPath: 'artifacts', signature,
-      remoteUpdatedAt: new Date(manifest.updatedAt).toISOString(),
-    };
+    return checkResult({ state, entry, manifest, signature, now: deps.now() }, { projectId, sessionId, ...turn });
   });
 }

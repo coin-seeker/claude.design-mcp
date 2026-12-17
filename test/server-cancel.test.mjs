@@ -61,8 +61,8 @@ test('cancelling an unknown request sends nothing', async () => {
   assert.deepEqual(sent, []); // Then
 });
 
-test('initialize advertises server version 0.25.0', async () => {
+test('initialize advertises server version 0.25.1', async () => {
   const { sent, deps } = fixture(); // Given
   await handle({ id: 1, method: 'initialize' }, deps); // When
-  assert.equal(sent[0].result.serverInfo.version, '0.25.0'); // Then
+  assert.equal(sent[0].result.serverInfo.version, '0.25.1'); // Then
 });

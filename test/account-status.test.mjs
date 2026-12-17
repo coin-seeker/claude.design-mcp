@@ -72,7 +72,7 @@ test('Given only main exceeds Fable quota, when listing accounts without a model
   const d = deps({ readAccountState: (account) => ({ session: { fableWeeklyPct: account === 'main' ? 96 : 20 } }) });
   const out = await artifactsAccounts({}, d);
   assert.equal(out.recommended, 'sub');
-  assert.equal(out.serverVersion, '0.25.0');
+  assert.equal(out.serverVersion, '0.25.1');
   assert.deepEqual(out.accounts.map((item) => item.blockedScope), ['fable', 'none']);
   assert.equal(out.model, 'fable-5.2');
   assert.match(out.accounts[0].blocked[0], /Fable weekly/);

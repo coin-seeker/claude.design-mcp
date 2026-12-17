@@ -12,11 +12,11 @@ test('Given focus-free tools, when advertising them, then metadata names the no-
   assert.match(TOOLS.find((tool) => tool.name === 'design_check').description, /RPC-first/);
 });
 
-test('package and server share the 0.25.0 release version', async () => {
+test('package and server share the 0.25.1 release version', async () => {
   const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
   const server = await readFile(new URL('../src/server.mjs', import.meta.url), 'utf8');
   assert.equal(pkg.version, SERVER_VERSION);
-  assert.equal(SERVER_VERSION, '0.25.0');
+  assert.equal(SERVER_VERSION, '0.25.1');
   assert.match(server, /SERVER_VERSION/);
   assert.doesNotMatch(server, /'0\.24\.1'/);
 });

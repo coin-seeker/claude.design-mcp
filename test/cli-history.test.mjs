@@ -174,6 +174,15 @@ test('records sync refusal on the shared MCP event path', () => {
   assert.equal(event.projectName, 'Crm');
 });
 
+test('records the design_check file count when includeFiles:false omits the file list', () => {
+  const trimmed = buildToolEvent({ tool: 'design_check', args: { projectId: 'p1', includeFiles: false },
+    result: { projectId: 'p1', status: 'generating', fileCount: 3, progress: { fileCount: 3 } } }); // Given + When
+  const full = buildToolEvent({ tool: 'design_check', args: { projectId: 'p1' },
+    result: { projectId: 'p1', status: 'done', files: [{}, {}], fileCount: 2 } });
+  assert.equal(trimmed.result.files, 3); // Then
+  assert.equal(full.result.files, 2);
+});
+
 test('records the requested model and effort verbatim, and null when the call names none', () => {
   const named = buildToolEvent({ tool: 'design_create', args: { prompt: 'p', model: 'fable-5.2', effort: 'high' } }); // Given + When
   const unnamed = buildToolEvent({ tool: 'design_iterate', args: { projectId: 'p1', prompt: 'p' } });

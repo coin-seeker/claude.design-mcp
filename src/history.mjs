@@ -83,6 +83,7 @@ function summarizeResult(result) {
   const status = text(result.status);
   if (status !== null) summary.status = status;
   if (Array.isArray(result.files)) summary.files = result.files.length;
+  else if (Number.isInteger(result.fileCount)) summary.files = result.fileCount; // design_check includeFiles:false
   if (Array.isArray(result.errors)) summary.errors = result.errors.length;
   for (const key of ['signature', 'remoteUpdatedAt']) if (typeof result[key] === 'string') summary[key] = result[key];
   const url = text(result.url);

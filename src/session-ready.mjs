@@ -38,17 +38,20 @@ export async function probePage(page) {
     if (org && !CF_TEXT.test(text)) return { result: { org, me }, lastError: null };
     return { result: null, lastError: org ? 'Cloudflare interstitial still rendering' : 'GetMe returned no organization uuid' };
   } catch (error) {
+    if (error?.name === 'AbortError') throw error;
     return { result: null, lastError: String(error?.message || error) };
   }
 }
 
-export async function waitForReady(page, timeoutMs = readyTimeout(), { signedIn = null, pollMs = 2_500 } = {}) {
+export async function waitForReady(page, timeoutMs = readyTimeout(), { signedIn = null, pollMs = 2_500, signal } = {}) {
   const deadline = Date.now() + timeoutMs;
   let lastError = null;
   let unauthorized = 0;
   let signedOut = 0;
   for (;;) {
+    signal?.throwIfAborted();
     const probe = await probePage(page);
+    signal?.throwIfAborted();
     if (probe.result) return probe.result;
     if (probe.lastError) lastError = probe.lastError;
     unauthorized = /\bHTTP 401\b/.test(probe.lastError) ? unauthorized + 1 : 0;
@@ -60,7 +63,8 @@ export async function waitForReady(page, timeoutMs = readyTimeout(), { signedIn 
         const present = await signedIn();
         if (present === false) signedOut += 1;
         if (present === true) signedOut = 0;
-      } catch {
+      } catch (error) {
+        if (error?.name === 'AbortError') throw error;
         // A failed CDP read provides no evidence for or against sign-in.
       }
       if (signedOut === 2) throw new NotLoggedInError(loginHelp('no claude.ai sessionKey cookie'));
@@ -69,7 +73,7 @@ export async function waitForReady(page, timeoutMs = readyTimeout(), { signedIn 
       const detail = `login required or Cloudflare not cleared in time${lastError ? `; last probe error: ${lastError}` : ''}`;
       throw new NotLoggedInError(loginHelp(detail));
     }
-    await delay(pollMs);
+    await delay(pollMs, undefined, { signal });
   }
 }
 

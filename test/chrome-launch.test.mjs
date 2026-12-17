@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { chromeMajorVersion, headlessEnabled, headlessUserAgent, reducedUserAgent } from '../src/chrome-launch.mjs';
+import { chromeMajorVersion, closeChromeByCdp, headlessEnabled, headlessUserAgent, reducedUserAgent, signedInCookie } from '../src/chrome-launch.mjs';
 import { ensureSession, launchChrome } from '../src/session.mjs';
 
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36';
@@ -26,6 +26,41 @@ async function profile(t, headless) {
 }
 
 const mode = (dir) => readFile(join(dir, '.claude-design-chrome-mode'), 'utf8').then((text) => text.trim());
+
+function browserTarget(send) {
+  return {
+    fetchImpl: async () => ({ json: async () => ({ webSocketDebuggerUrl: 'ws://fake' }) }),
+    WebSocketImpl: class {
+      constructor() { queueMicrotask(() => this.onopen()); }
+      send(raw) { this.onmessage({ data: JSON.stringify({ id: 1, result: send(JSON.parse(raw).method) }) }); }
+      close() {}
+    },
+  };
+}
+
+for (const [expires, expected] of [[-1, true], [0, true], [99, false], [100, false], [101, true], [undefined, false]]) {
+  test(`signedInCookie checks expires=${expires} against the injected clock`, async () => {
+    const target = browserTarget(() => ({ cookies: [{ domain: 'claude.ai', name: 'sessionKey.1', expires }] }));
+    assert.equal(await signedInCookie(1, { ...target, now: () => 100_000 }), expected);
+  });
+}
+
+test('raw CDP close waits for Chrome to exit without attaching a page', async (t) => {
+  const dir = await profile(t);
+  const calls = [];
+  const target = browserTarget((method) => { calls.push(method); return {}; });
+  await closeChromeByCdp(1, { ...target, profile: dir, isUp: async () => { calls.push('probe'); return false; } });
+  assert.deepEqual(calls, ['Browser.close', 'probe']);
+});
+
+test('aborting sign-in interrupts the wait before Playwright attaches', { timeout: 1000 }, async (t) => {
+  await profile(t);
+  const chrome = fakeChrome();
+  const controller = new AbortController();
+  const signedInImpl = async () => { setImmediate(() => controller.abort()); return false; };
+  await assert.rejects(ensureSession({ ...chrome, visible: true, force: true, signal: controller.signal, signedInImpl }), { name: 'AbortError' });
+  assert.equal(chrome.browsers.length, 0);
+});
 
 // Simulated Chrome: spawn brings the CDP port up, Browser.close takes it down, each attach is a fresh browser.
 function fakeChrome({ up = false, signedIn = () => true } = {}) {

@@ -66,30 +66,44 @@ export function writeChromeMode(profile, mode) {
   return writeFile(join(profile, MODE_FILE), `${mode}\n`);
 }
 
-// Asks the browser target (never a page) for cookies, so nothing is attached to the page the operator signs in on.
-// Only cookie names and domains are inspected.
-export async function signedInCookie(port, { fetchImpl = fetch, timeoutMs = 5_000 } = {}) {
+// Browser target only: never attach to the operator's login page.
+async function browserCommand(port, method, { fetchImpl = fetch, WebSocketImpl = WebSocket, timeoutMs }) {
   const response = await fetchImpl(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(timeoutMs) });
   const { webSocketDebuggerUrl } = await response.json();
   if (typeof webSocketDebuggerUrl !== 'string') throw new Error(`Chrome on port ${port} reported no browser WebSocket URL`);
-  const socket = new WebSocket(webSocketDebuggerUrl);
+  const socket = new WebSocketImpl(webSocketDebuggerUrl);
+  let timer;
   try {
-    const cookies = await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error(`Storage.getCookies timed out after ${timeoutMs}ms`)), timeoutMs);
-      socket.onopen = () => socket.send(JSON.stringify({ id: 1, method: 'Storage.getCookies' }));
-      socket.onerror = () => { clearTimeout(timer); reject(new Error(`Chrome CDP WebSocket failed on port ${port}`)); };
+    return await new Promise((resolve, reject) => {
+      timer = setTimeout(() => reject(new Error(`${method} timed out after ${timeoutMs}ms`)), timeoutMs);
+      socket.onopen = () => socket.send(JSON.stringify({ id: 1, method }));
+      socket.onerror = () => reject(new Error(`Chrome CDP WebSocket failed on port ${port}`));
+      socket.onclose = () => method === 'Browser.close' ? resolve() : reject(new Error('Chrome disconnected'));
       socket.onmessage = (event) => {
-        const message = JSON.parse(event.data);
+        let message;
+        try { message = JSON.parse(event.data); } catch { reject(new Error('Invalid Chrome response')); return; }
         if (message.id !== 1) return;
-        clearTimeout(timer);
-        if (message.error) reject(new Error(`Storage.getCookies failed: ${message.error.message}`));
-        else resolve(message.result.cookies);
+        if (message.error) reject(new Error(`${method} failed`));
+        else resolve(message.result);
       };
     });
-    return cookies.some((cookie) => /(^|\.)claude\.ai$/.test(cookie.domain) && cookie.name.startsWith('sessionKey'));
   } finally {
+    clearTimeout(timer);
     socket.close();
   }
+}
+
+export async function sessionCookieMetadata(port, { now = Date.now, timeoutMs = 5_000, ...options } = {}) {
+  const { cookies } = await browserCommand(port, 'Storage.getCookies', { ...options, timeoutMs });
+  const nowSec = now() / 1000;
+  const valid = cookies.filter(({ domain, name, expires }) => /(^|\.)claude\.ai$/.test(domain) && name.startsWith('sessionKey') &&
+    (expires === -1 || expires === 0 || (Number.isFinite(expires) && expires > nowSec)));
+  const expiry = valid.map(({ expires }) => expires).filter((expires) => expires > 0);
+  return { loggedIn: valid.length > 0, expiresAt: expiry.length ? new Date(Math.min(...expiry) * 1000).toISOString() : null };
+}
+
+export async function signedInCookie(port, options) {
+  return (await sessionCookieMetadata(port, options)).loggedIn;
 }
 
 // SingletonLock is a dangling symlink, so existence must be checked with lstat, not stat/existsSync.
@@ -112,6 +126,15 @@ export async function closeChrome(browser, { isUp, profile, timeoutMs = 15_000 }
   } catch (error) {
     if (!DISCONNECTED.test(String(error?.message ?? error))) throw error;
   }
+  await waitForExit({ isUp, profile, timeoutMs });
+}
+
+export async function closeChromeByCdp(port, { isUp, profile, timeoutMs = 15_000, ...options }) {
+  await browserCommand(port, 'Browser.close', { ...options, timeoutMs });
+  await waitForExit({ isUp, profile, timeoutMs });
+}
+
+async function waitForExit({ isUp, profile, timeoutMs }) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (!(await isUp()) && !(await profileLocked(profile))) return;

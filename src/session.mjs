@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { mkdir } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import { chromium as playwrightChromium } from 'playwright-core';
 
@@ -18,8 +19,6 @@ export { holdOperationPage, isHeldOperationPage, withOperationPage, withProjectO
 const DEFAULT_CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const DESIGN_URL = 'https://claude.ai/design';
 
-const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
 export const profileDir = () => accountConfig(currentAccount()).profile;
 export const chromeBin = () => process.env.CLAUDE_DESIGN_CHROME || DEFAULT_CHROME;
 export const cdpPort = () => accountConfig(currentAccount()).port;
@@ -32,21 +31,10 @@ export class SessionStartError extends Error {
   }
 }
 
-async function fetchJson(url, timeoutMs, fetchImpl = fetch) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+export async function chromeVersion(port, fetchImpl = fetch) {
   try {
-    const response = await fetchImpl(url, { signal: controller.signal });
-    if (!response.ok) throw new Error(`HTTP ${response.status} from ${url}`);
-    return await response.json();
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function chromeVersion(port, fetchImpl) {
-  try {
-    return await fetchJson(`http://127.0.0.1:${port}/json/version`, 500, fetchImpl);
+    const response = await fetchImpl(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(500) });
+    return response.ok ? await response.json() : null;
   } catch (error) {
     void error;
     return null;
@@ -178,7 +166,7 @@ export async function ensureSession(options = {}) {
 }
 
 async function startSession(account, {
-  visible = false, fetchImpl = fetch, chromium = playwrightChromium, connect = null,
+  visible = false, fetchImpl = fetch, chromium = playwrightChromium, connect = null, signal,
   spawnImpl = spawn, userAgentImpl = headlessUserAgent, loginProbeMs = LOGIN_PROBE_MS, signedInImpl = signedInCookie,
 }) {
   const port = cdpPort();
@@ -198,40 +186,46 @@ async function startSession(account, {
   // detectable from the sign-in page, and sign-in was refused in a window that had one (2026-11-23).
   const awaitSignIn = async (timeoutMs) => {
     const deadline = Date.now() + timeoutMs;
-    while (!await signedIn()) {
+    for (;;) {
+      signal?.throwIfAborted();
+      const present = await signedIn();
+      signal?.throwIfAborted();
+      if (present) return;
       if (Date.now() >= deadline) throw new NotLoggedInError(loginHelp('the login window is waiting for sign-in'));
-      await delay(2_500);
+      await delay(2_500, undefined, { signal });
     }
   };
   try {
+    signal?.throwIfAborted();
     let attached = null;
     if (await isUp()) {
       if (await readChromeMode(profile) === 'visible') await awaitSignIn(visible ? readyTimeout() : 0);
       attached = await attach();
       // Login needs a window only when the running headless profile is not signed in.
       if (visible && headlessEnabled() && await readChromeMode(profile) === 'headless') {
-        const ready = await readyOrNull(attached.page, loginProbeMs, { signedIn });
+        const ready = await readyOrNull(attached.page, loginProbeMs, { signedIn, signal });
         if (ready) return rememberSession(account, attached, ready);
         await closeChrome(attached.browser, { isUp, profile });
         attached = null;
       }
     }
     if (!attached) {
+      signal?.throwIfAborted();
       await launch(visible);
       if (visible) await awaitSignIn(readyTimeout());
       attached = await attach();
     }
-    const ready = await waitForReady(attached.page, readyTimeout(), { signedIn });
+    const ready = await waitForReady(attached.page, readyTimeout(), { signedIn, signal });
     // A finished login moves the signed-in profile back to headless so the window disappears.
     if (headlessEnabled() && await readChromeMode(profile) === 'visible') {
       await closeChrome(attached.browser, { isUp, profile });
       await launch(false);
       attached = await attach();
-      return rememberSession(account, attached, await waitForReady(attached.page, readyTimeout(), { signedIn }));
+      return rememberSession(account, attached, await waitForReady(attached.page, readyTimeout(), { signedIn, signal }));
     }
     return rememberSession(account, attached, ready);
   } catch (error) {
-    if (error instanceof NotLoggedInError) throw error;
+    if (signal?.aborted || error?.name === 'AbortError' || error instanceof NotLoggedInError) throw error;
     const detail = error instanceof Error ? error.message : String(error);
     throw new SessionStartError(`Chrome/CDP session could not start (port ${port}): ${detail}. Check CLAUDE_DESIGN_CHROME or a conflicting Chrome on this port.`);
   }

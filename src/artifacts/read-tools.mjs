@@ -1,16 +1,19 @@
 import { setTimeout as delay } from 'node:timers/promises';
-import { ensureSession, withRpcPage, loginHelp } from '../session.mjs';
+import { chromeVersion, ensureSession, withRpcPage, loginHelp } from '../session.mjs';
+import { closeChromeByCdp, readChromeMode, signedInCookie } from '../chrome-launch.mjs';
+import { readCookieMetadata } from './account-cookies.mjs';
 import { isTextProjectFile } from '../project-file.mjs';
 import { frameRequest, ccrRequest, frameFileUrl } from './api.mjs';
 import { resolveTypeSlugs } from './types.mjs';
 import { removeEntry, readIndex } from './index-store.mjs';
 import { getManifest, resolveFilePath, fetchFileBytes } from './manifest.mjs';
 import { listDesigns, withDesignDetails, resolveSessionId, toIso } from './listing.mjs';
-import { currentAccount } from '../accounts.mjs';
+import { accountConfig, currentAccount } from '../accounts.mjs';
 import { readChatMessages, chatConversation, chatLastMessageRole } from './chat-turn.mjs';
 import { maskEmail, writeAccountState } from '../account-state.mjs';
 
 const READ_DEPS = {
+  accountConfig, chromeVersion, closeChromeByCdp, readChromeMode, signedInCookie, readCookieMetadata,
   ensureSession, withRpcPage, frameRequest, ccrRequest, resolveTypeSlugs, readIndex, removeEntry,
   getManifest, fetchFileBytes, listDesigns, withDesignDetails, resolveSessionId, readAllEvents, readChatMessages, delay, now: Date.now, writeAccountState,
 };
@@ -139,23 +142,47 @@ export async function artifactsDelete(args = {}, overrides = {}) {
 
 export async function artifactsLogin(args = {}, overrides = {}) {
   const deps = { ...READ_DEPS, ...overrides };
+  const config = deps.accountConfig(currentAccount());
   const deadline = deps.now() + Math.max(30, Math.min(290, Number(args.timeoutSec) || 180)) * 1000;
+  try {
+    return await loginUntil(deadline, config.port, deps);
+  } catch (error) {
+    if (!deps.signal?.aborted && error?.name !== 'AbortError') throw error;
+    const isUp = async () => Boolean(await deps.chromeVersion(config.port));
+    try {
+      if (await deps.readChromeMode(config.profile) === 'visible' && await isUp() && !await deps.signedInCookie(config.port)) {
+        await deps.closeChromeByCdp(config.port, { profile: config.profile, isUp });
+      }
+    } catch { /* A failed probe cannot establish that the window is signed out. Preserve cancellation. */ }
+    throw new DOMException('Design login cancelled', 'AbortError');
+  }
+}
+
+async function loginUntil(deadline, port, deps) {
+  const { signal } = deps;
   let last = null;
   while (deps.now() < deadline) {
+    signal?.throwIfAborted();
     try {
-      const session = await deps.ensureSession({ visible: true, force: true });
+      const session = await deps.ensureSession({ visible: true, force: true, ...(signal && { signal }) });
+      signal?.throwIfAborted();
       const email = await deps.withRpcPage(session, (page) => page.evaluate(async () => {
         const response = await fetch('/api/bootstrap', { credentials: 'include', signal: AbortSignal.timeout(30_000) });
         if (!response.ok) throw new Error(`bootstrap HTTP ${response.status}`);
         return /"email_address":"([^"]+)"/.exec(await response.text())?.[1] ?? null;
       }));
       const emailMasked = maskEmail(email);
-      deps.writeAccountState(currentAccount(), { loggedIn: true, emailMasked, checkedAt: new Date(deps.now()).toISOString() });
+      signal?.throwIfAborted();
+      let expiresAt = null;
+      try { ({ expiresAt } = await deps.readCookieMetadata(port)); }
+      catch (error) { if (error?.name === 'AbortError') throw error; }
+      signal?.throwIfAborted();
+      deps.writeAccountState(currentAccount(), { loggedIn: true, emailMasked, expiresAt, checkedAt: new Date(deps.now()).toISOString() });
       return { loggedIn: true, email: emailMasked, org: session.org, account: currentAccount(), backend: 'artifacts' };
     } catch (error) {
-      if (!(error instanceof Error)) throw error;
+      if (signal?.aborted || error?.name === 'AbortError' || !(error instanceof Error)) throw error;
       last = error;
-      await deps.delay(2_000);
+      await deps.delay(2_000, undefined, { signal });
     }
   }
   throw last || new Error(loginHelp('login did not complete before timeout'));

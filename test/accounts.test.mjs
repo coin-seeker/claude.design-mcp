@@ -97,7 +97,7 @@ test('Given bootstrap text with a late email, when logging into sub, then email 
   const requests = []; const prior = globalThis.fetch;
   t.after(() => { globalThis.fetch = prior; });
   globalThis.fetch = async (url) => { requests.push(url); return new Response(`{"padding":"${'x'.repeat(600)}","email_address":"sub@example.com"}`); };
-  const deps = { writeAccountState: () => {}, ensureSession: async () => ({ org: 'sub-org' }), withRpcPage: async (_session, fn) => fn({ evaluate: (fn) => fn() }) }; // Given
+  const deps = { writeAccountState: () => {}, readCookieMetadata: async () => ({ expiresAt: null }), ensureSession: async () => ({ org: 'sub-org' }), withRpcPage: async (_session, fn) => fn({ evaluate: (fn) => fn() }) }; // Given
   const result = await withAccount('sub', () => artifactsLogin({}, deps)); // When
   assert.deepEqual(result, { loggedIn: true, email: 'sub•••@example.com', org: 'sub-org', account: 'sub', backend: 'artifacts' }); // Then
   assert.deepEqual(requests, ['/api/bootstrap']);

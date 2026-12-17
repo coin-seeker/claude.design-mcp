@@ -117,21 +117,30 @@ test('Given cookie read failure on a passive poll, when probing, then state rema
   assert.equal(out.stale, true);
   assert.deepEqual(d.calls.filter(([name]) => ['begin', 'end', 'ensure'].includes(name)), []);
 });
-test('Given browser cookies, when metadata is read, then cookie values never leave the boundary', async () => {
+async function metadata(expiries) {
   class Socket {
     constructor() { queueMicrotask(() => this.onopen()); }
     send(raw) {
       assert.equal(JSON.parse(raw).method, 'Storage.getCookies');
       queueMicrotask(() => this.onmessage({ data: JSON.stringify({ id: 1, result: { cookies: [
-        { domain: '.claude.ai', name: 'sessionKey.0', value: 'SECRET', expires: now / 1000 + 60 },
+        ...expiries.map((expires) => ({ domain: '.claude.ai', name: 'sessionKey.0', value: 'SECRET', expires })),
+        { domain: 'notclaude.ai', name: 'sessionKey', expires: -1 },
       ] } }) }));
     }
     close() {}
   }
-  const out = await readCookieMetadata(1, { WebSocketImpl: Socket, fetchImpl: async () => ({ json: async () => ({ webSocketDebuggerUrl: 'ws://fake' }) }) });
+  return readCookieMetadata(1, { now: () => now, WebSocketImpl: Socket, fetchImpl: async () => ({ json: async () => ({ webSocketDebuggerUrl: 'ws://fake' }) }) });
+}
+test('Given mixed browser cookies, only the earliest future expiry leaves the boundary', async () => {
+  const out = await metadata([0, now / 1000 - 1, now / 1000 + 120, now / 1000 + 60]);
   assert.deepEqual(out, { loggedIn: true, expiresAt: new Date(now + 60_000).toISOString() });
   assert.ok(!JSON.stringify(out).includes('SECRET'));
 });
+for (const expires of [-1, 0, now / 1000 - 1, now / 1000, undefined]) {
+  test(`cookie metadata handles expires=${expires}`, async () => {
+    assert.deepEqual(await metadata([expires]), { loggedIn: expires === -1 || expires === 0, expiresAt: null });
+  });
+}
 test('Given busy Chrome responding after 1.5 seconds, when reading cookies, then the default timeout permits the response', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const opened = Promise.withResolvers();

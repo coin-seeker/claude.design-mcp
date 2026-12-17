@@ -2,12 +2,15 @@
 import { runCliCommand } from './cli-run.mjs';
 import { recordToolCall, snapshotForToolCall, splitCallerArgs } from './history.mjs';
 import { IMPL, TOOLS } from './tools.mjs';
+import { SERVER_VERSION } from './version.mjs';
 import { resolveAccountFor } from './account-routing.mjs';
 import { listAccounts, withAccount } from './accounts.mjs';
 import { idleCloseMs, startIdleClose } from './idle-close.mjs';
 import { closeIdleChrome } from './session.mjs';
 import { realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+
+const inflight = new Map();
 
 function send(message) {
   process.stdout.write(JSON.stringify(message) + '\n');
@@ -17,21 +20,25 @@ export async function handle(message, overrides = {}) {
   const deps = { IMPL, send, resolveAccountFor, snapshotForToolCall, recordToolCall, ...overrides };
   const { id, method, params } = message;
   if (method === 'initialize') {
-    send({ jsonrpc: '2.0', id, result: {
+    deps.send({ jsonrpc: '2.0', id, result: {
       protocolVersion: '2024-11-05',
       capabilities: { tools: {} },
-       serverInfo: { name: 'claude.design-mcp', version: '0.24.1' },
+      serverInfo: { name: 'claude.design-mcp', version: SERVER_VERSION },
     } });
     return;
   }
   if (method === 'notifications/initialized') return;
-  if (method === 'notifications/cancelled') return;
+  if (method === 'notifications/cancelled') {
+    // The hub can cancel multiple clients sharing an id. Shorten waits, never suppress replies.
+    inflight.get(params?.requestId)?.abort(params?.reason ?? 'cancelled');
+    return;
+  }
   if (method === 'ping') {
-    send({ jsonrpc: '2.0', id, result: {} });
+    deps.send({ jsonrpc: '2.0', id, result: {} });
     return;
   }
   if (method === 'tools/list') {
-    send({ jsonrpc: '2.0', id, result: { tools: TOOLS } });
+    deps.send({ jsonrpc: '2.0', id, result: { tools: TOOLS } });
     return;
   }
   if (method === 'tools/call') {
@@ -44,14 +51,18 @@ export async function handle(message, overrides = {}) {
     const startedAt = Date.now();
     let outcome;
     let account = null;
+    const controller = new AbortController();
+    if (id !== undefined) inflight.set(id, controller);
     try {
       account = deps.resolveAccountFor(params.name, rest);
-      const result = await fn(rest);
+      const result = await fn(rest, { signal: controller.signal });
       account = result?.account ?? account;
       outcome = { result, text: JSON.stringify(result, null, 2) };
     } catch (error) {
       account = error?.account ?? account;
       outcome = { error };
+    } finally {
+      if (inflight.get(id) === controller) inflight.delete(id);
     }
     const durationMs = Date.now() - startedAt; // measured before the snapshot: copying is not tool time
     // Post-processing only; a refused or failed snapshot just yields revision: null.

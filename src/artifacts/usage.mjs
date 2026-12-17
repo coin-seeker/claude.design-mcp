@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { accountConfig, listAccounts, withAccount } from '../accounts.mjs';
+import { readChromeMode } from '../chrome-launch.mjs';
 import { expandHome } from '../helpers.mjs';
 import { ensureSession, withRpcPage } from '../session.mjs';
 import { createPool } from '../variants.mjs';
@@ -22,9 +23,10 @@ export const DAILY_PUBLISH_LIMIT = 200;
 export const USAGE_TTL_MS = 5 * 60_000;
 const DAY_MS = 86_400_000;
 const memory = new Map();
+const inflight = new Map();
 
 const USAGE_DEPS = {
-  ensureSession, withRpcPage, ccrRequest, frameRequest, resolveTypeSlugs, listAccounts, accountConfig, withAccount,
+  ensureSession, withRpcPage, ccrRequest, frameRequest, resolveTypeSlugs, listAccounts, accountConfig, withAccount, readChromeMode,
   now: Date.now, fetchImpl: fetch, readCache, writeCache, readIndex, readSessionQuota, readAccountState, writeAccountState, readSelectionConfig,
 };
 
@@ -163,33 +165,45 @@ function present(entry, account, window, stale, thresholds, loggedIn, error) {
 }
 
 // account given: count that account (launching its Chrome if needed). No account: every registered account,
-// but only accounts whose Chrome is already running are recounted so polling never launches a browser.
-export async function artifactsUsage(args = {}, overrides = {}) {
+// but polling skips stopped Chromes and visible login windows.
+export function artifactsUsage(args = {}, overrides = {}) {
   const deps = { ...USAGE_DEPS, ...overrides };
   const window = utcDay(deps.now());
-  const { thresholds } = deps.readSelectionConfig();
   const explicit = typeof args.account === 'string' && args.account.trim() ? [args.account.trim()] : null;
+  if (explicit || args.cacheOnly === true) return collectUsage(args, deps, window, explicit);
+  const key = `all:${window.day}:${args.refresh === true ? 'refresh' : 'poll'}`;
+  if (inflight.has(key)) return inflight.get(key);
+  const promise = collectUsage(args, deps, window, explicit).finally(() => {
+    if (inflight.get(key) === promise) inflight.delete(key);
+  });
+  inflight.set(key, promise);
+  return promise;
+}
+
+async function collectUsage(args, deps, window, explicit) {
+  const { thresholds } = deps.readSelectionConfig();
   const accounts = explicit ?? deps.listAccounts();
   const cache = deps.readCache();
   const recounted = {};
-  const result = [];
-  for (const account of accounts) {
+  const result = await Promise.all(accounts.map(async (account) => {
     const known = memory.get(account) ?? cache[account];
     const loggedIn = deps.readAccountState(account)?.loggedIn ?? null;
-    if (args.cacheOnly === true) { result.push(present(known, account, window, true, thresholds, loggedIn)); continue; }
+    if (args.cacheOnly === true) return present(known, account, window, true, thresholds, loggedIn);
     const fresh = known?.day === window.day && Date.parse(known.checkedAt) > dirtyAt(account) && deps.now() - Date.parse(known.checkedAt) < USAGE_TTL_MS;
-    if (fresh && args.refresh !== true) { result.push(present(known, account, window, false, thresholds, loggedIn)); continue; }
-    if (!explicit && !(await cdpUp(account, deps))) { result.push(present(known, account, window, true, thresholds, loggedIn)); continue; }
+    if (fresh && args.refresh !== true) return present(known, account, window, false, thresholds, loggedIn);
     try {
+      if (!explicit && (!(await cdpUp(account, deps)) || (await deps.readChromeMode(deps.accountConfig(account).profile)) === 'visible')) {
+        return present(known, account, window, true, thresholds, loggedIn);
+      }
       const counted = await deps.withAccount(account, () => countAccount(account, window, deps));
       memory.set(account, counted);
       recounted[account] = counted;
       // A successful count ran on a live session, so a persisted logged-out flag is stale.
-      result.push(present(counted, account, window, false, thresholds, true));
+      return present(counted, account, window, false, thresholds, true);
     } catch (error) {
-      result.push(present(known, account, window, true, thresholds, loggedIn, String(error?.message ?? error)));
+      return present(known, account, window, true, thresholds, loggedIn, String(error?.message ?? error));
     }
-  }
+  }));
   try {
     if (!args.cacheOnly && Object.keys(recounted).length) deps.writeCache({ ...deps.readCache(), ...recounted });
   } catch { /* The cache is an optimisation; counts are still returned. */ }
@@ -198,6 +212,7 @@ export async function artifactsUsage(args = {}, overrides = {}) {
 
 export function resetUsageMemory() {
   memory.clear();
+  inflight.clear();
 }
 
 export function scheduleRecount(account) { queueRecount(account, () => artifactsUsage({ account, refresh: true })); }

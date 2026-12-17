@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { currentAccount, withAccount } from '../src/accounts.mjs';
 import { artifactsUsage, countPublishes, isPublishInput, resetUsageMemory, utcDay } from '../src/artifacts/usage.mjs';
 import { ARTIFACTS_IMPL, STANDALONE_IMPL, buildTools } from '../src/tools.mjs';
 import { markUsageDirty, resetDirty, scheduleRecount } from '../src/artifacts/usage-dirty.mjs';
@@ -38,7 +39,9 @@ function deps(patch = {}) {
   return {
     requests,
     ensureSession: async () => ({ org: 'org' }), withRpcPage: async (_s, fn) => fn({}),
-    withAccount: async (_account, fn) => fn(), listAccounts: () => ['main', 'sub'], accountConfig: (name) => ({ port: name === 'main' ? 9377 : 9378 }),
+    withAccount: async (_account, fn) => fn(), listAccounts: () => ['main', 'sub'],
+    accountConfig: (name) => ({ port: name === 'main' ? 9377 : 9378, profile: `/tmp/claude-design-test-${name}` }),
+    readChromeMode: () => 'headless',
     resolveTypeSlugs: async () => ({ design: 'd', designSystem: 'ds' }),
     frameRequest: async (_s, _m, url) => {
       requests.push(url);
@@ -106,6 +109,52 @@ test('Given no account, when counting, then running Chromes are recounted and ot
   assert.deepEqual({ ...main, checkedAt: undefined }, { account: 'main', publishes: 2, remaining: 198, limitHit: false, projects: [{ projectId: 'a1', name: 'today', publishes: 2 }], unresolved: 1, checkedAt: undefined, stale: false, session: null, blocked: [], blockedScope: 'none' });
   assert.deepEqual([sub.account, sub.publishes, sub.remaining, sub.stale], ['sub', 12, 188, true]);
   assert.equal(d.requests.filter((url) => url.includes('/events')).length, 1, 'pages stop once an event predates midnight');
+});
+
+test('Given a visible login window, when polling, then cached usage is stale and no session is opened', async () => {
+  resetUsageMemory();
+  let sessions = 0;
+  const d = deps({
+    readCache: () => ({ main: { day: '2026-10-20', publishes: 17, checkedAt: '2026-10-20T01:00:00Z' } }),
+    readChromeMode: async (profile) => profile === '/tmp/claude-design-test-main' ? 'visible' : 'headless',
+    ensureSession: async () => { sessions++; return {}; },
+  });
+  const [main] = (await artifactsUsage({}, d)).accounts;
+  assert.equal(sessions, 0);
+  assert.deepEqual([main.publishes, main.stale], [17, true]);
+});
+
+test('Given two running accounts, when polling, then both enter the listing barrier before either finishes', async () => {
+  resetUsageMemory();
+  const entered = new Set();
+  const barrier = Promise.withResolvers();
+  const d = deps({ withAccount, fetchImpl: async () => ({ ok: true }), frameRequest: async () => {
+    entered.add(currentAccount());
+    if (entered.size === 2) barrier.resolve();
+    await barrier.promise;
+    return { artifacts: [] };
+  } });
+  const release = setImmediate(() => barrier.reject(new Error('Accounts did not enter together')));
+  const out = await artifactsUsage({}, d);
+  clearImmediate(release);
+  assert.deepEqual(out.accounts.map(({ account, stale }) => [account, stale]), [['main', false], ['sub', false]]);
+});
+
+test('Given simultaneous polls, when recounting, then each account opens one session and lists each type once', async () => {
+  resetUsageMemory();
+  const sessions = [];
+  const listings = [];
+  const d = deps({ withAccount, fetchImpl: async () => ({ ok: true }),
+    ensureSession: async () => { sessions.push(currentAccount()); return {}; },
+    frameRequest: async (_s, _m, url) => {
+      listings.push(`${currentAccount()}:${new URL(url, 'https://example.org').searchParams.get('type')}`);
+      return { artifacts: [] };
+    },
+  });
+  const [first, second] = await Promise.all([artifactsUsage({}, d), artifactsUsage({}, d)]);
+  assert.deepEqual(sessions.sort(), ['main', 'sub']);
+  assert.deepEqual(listings.sort(), ['main:d', 'main:ds', 'sub:d', 'sub:ds']);
+  assert.deepEqual(first, second);
 });
 
 test('Given a fresh count, when asked again within 5 minutes, then the cache answers without browser calls', async () => {

@@ -68,6 +68,21 @@ test('Given signed-in Chrome, when refreshing, then email is masked and activity
   assert.ok(!JSON.stringify([out, d.calls]).includes('abcdef@'));
   assert.deepEqual(d.calls.filter(([n]) => n === 'begin' || n === 'end'), [['begin', 'main'], ['end', 'main']]);
 });
+test('refresh without usage verifies the login but uses cached publish counts and skips quota errors', async () => {
+  const d = deps({ readSessionQuota: async () => { d.calls.push(['quota']); return null; } });
+  const { accounts } = await artifactsAccounts({ refresh: true, includeUsage: false, account: 'main' }, d);
+  assert.deepEqual(d.calls.filter(([name]) => ['ensure', 'quota', 'usage'].includes(name)), [
+    ['ensure'], ['usage', { account: 'main', cacheOnly: true }],
+  ]);
+  assert.equal(accounts[0].emailMasked, 'abc•••@example.com');
+  assert.equal(Object.hasOwn(accounts[0], 'error'), false);
+});
+test('refresh with default usage still reports unknown quota and requests fresh counts', async () => {
+  const d = deps({ readSessionQuota: async () => null });
+  const { accounts } = await artifactsAccounts({ refresh: true, account: 'main' }, d);
+  assert.equal(accounts[0].error, 'quota unknown');
+  assert.deepEqual(d.calls.find(([name]) => name === 'usage')[1], { account: 'main' });
+});
 test('Given only main exceeds Fable quota, when listing accounts without a model, then sub is recommended', async () => {
   const d = deps({ readAccountState: (account) => ({ session: { fableWeeklyPct: account === 'main' ? 96 : 20 } }) });
   const out = await artifactsAccounts({}, d);

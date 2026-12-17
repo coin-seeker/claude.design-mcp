@@ -39,7 +39,7 @@ export const STANDALONE_TOOLS = [
   { name: 'design_system_sync', description: 'Sync a materialized design-system package directory to claude.ai using Claude Code /design-sync. The package must contain package.json and styles.css.', inputSchema: schema({ dir: { type: 'string' }, model: { type: 'string', description: `Artifacts sync model (default ${DEFAULT_MODEL}); standalone ignores this.` }, effort: { type: 'string', description: 'Artifacts sync effort (default extra); standalone ignores this.' }, timeoutMs: { type: 'number', description: 'Sync timeout in milliseconds (default 900000).' }, verifyOnly: { type: 'boolean', description: 'Artifacts only: compare the published files with the package and return {verifyOnly, exists, verified} without opening a chat, zipping or publishing.' } }, ['dir']) },
   { name: 'design_system_list', description: 'List the claude.ai design systems visible to the logged-in account. Read-only RPC in an existing background claude.ai page; never opens, focuses, or navigates a visible tab.', inputSchema: schema({}) },
   { name: 'design_usage', description: 'Daily Artifact publish usage per account requires the artifacts backend.', inputSchema: schema({ refresh: { type: 'boolean' } }) },
-  { name: 'design_accounts', description: 'Account login and quota status requires the artifacts backend.', inputSchema: schema({ refresh: { type: 'boolean' }, model: { type: 'string' } }) },
+  { name: 'design_accounts', description: 'Account login and quota status requires the artifacts backend.', inputSchema: schema({ refresh: { type: 'boolean' }, includeUsage: { type: 'boolean' }, model: { type: 'string' } }) },
 ];
 function requireString(value, name) {
   const text = String(value ?? '').trim();

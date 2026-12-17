@@ -53,6 +53,7 @@ test('Given account catalogs, when advertising status, then both backends expose
     const tool = tools.find((item) => item.name === 'design_accounts');
     assert.equal(tool.inputSchema.properties.account.type, 'string');
     assert.equal(tool.inputSchema.properties.refresh.type, 'boolean');
+    assert.equal(tool.inputSchema.properties.includeUsage.type, 'boolean');
     assert.equal(tool.inputSchema.properties.model.type, 'string');
     assert.equal(tools.find((item) => item.name === 'design_login').inputSchema.properties.timeoutSec.type, 'integer');
   }

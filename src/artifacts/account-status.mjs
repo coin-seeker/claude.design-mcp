@@ -29,6 +29,7 @@ function bootstrapEmail(value) {
 export async function probeAccount(account, options = {}, overrides = {}) {
   const deps = { ...DEPS, ...overrides };
   const active = options.refresh === true || options.explicit === true;
+  const includeUsage = options.includeUsage !== false;
   return deps.withAccount(account, async () => {
     if (active) deps.beginActivity(account);
     try {
@@ -56,10 +57,12 @@ export async function probeAccount(account, options = {}, overrides = {}) {
           state.loggedIn = true;
           await deps.withRpcPage(session, async (page) => {
             const scoped = { ...session, page };
-            state.session = await deps.readSessionQuota(scoped).catch((cause) => {
-              if (cause instanceof NotLoggedInError) throw cause;
-              return null;
-            });
+            if (includeUsage) {
+              state.session = await deps.readSessionQuota(scoped).catch((cause) => {
+                if (cause instanceof NotLoggedInError) throw cause;
+                return null;
+              });
+            }
             if (!state.emailMasked) state.emailMasked = bootstrapEmail(await deps.designApiRequest(scoped, 'GET', '/api/bootstrap'));
           });
           stale = false;
@@ -78,7 +81,8 @@ export async function probeAccount(account, options = {}, overrides = {}) {
           deps.writeAccountState(account, state);
         } else error = 'Account status probe failed';
       }
-      const usage = await deps.artifactsUsage({ account, ...((options.refresh === true && !loginWindowOpen && state.loggedIn === true && chromeRunning) ? {} : { cacheOnly: true }) });
+      const refreshUsage = includeUsage && options.refresh === true && !loginWindowOpen && state.loggedIn === true && chromeRunning;
+      const usage = await deps.artifactsUsage({ account, ...(refreshUsage ? {} : { cacheOnly: true }) });
       const entry = usage.accounts.find((item) => item.account === account);
       const publish = { publishes: entry?.publishes ?? 0, remaining: entry?.remaining ?? usage.limit,
         limit: usage.limit, limitHit: entry?.limitHit ?? false, checkedAt: entry?.checkedAt ?? null, stale: entry?.stale ?? true };
@@ -88,7 +92,7 @@ export async function probeAccount(account, options = {}, overrides = {}) {
       const blocked = blockedReasons(status, { family: options.family, turns }, thresholds);
       const blockedScope = blockScope(status, { turns }, thresholds);
       return { account, chromeRunning, loginWindowOpen, ...state, tier: state.session?.tier ?? null, publish, blocked, blockedScope, stale,
-        ...(error ? { error } : state.loggedIn === true && !state.session ? { error: 'quota unknown' } : {}) };
+        ...(error ? { error } : includeUsage && state.loggedIn === true && !state.session ? { error: 'quota unknown' } : {}) };
     } finally { if (active) deps.endActivity(account); }
   });
 }
@@ -99,7 +103,7 @@ export async function artifactsAccounts(args = {}, overrides = {}) {
   const config = deps.readSelectionConfig();
   const names = args.account === undefined ? deps.listAccounts() : [args.account];
   const accounts = await Promise.all(names.map((account) => deps.probeAccount(account,
-    { refresh: args.refresh === true, explicit: args.account !== undefined, family }, deps)));
+    { refresh: args.refresh === true, includeUsage: args.includeUsage !== false, explicit: args.account !== undefined, family }, deps)));
   return { serverVersion: SERVER_VERSION, checkedAt: new Date(deps.now()).toISOString(), model: args.model || DEFAULT_MODEL, thresholds: { autoSelect: config.autoSelect, ...config.thresholds },
     // Auto-select off means design_create always uses main; the recommendation must agree.
     recommended: config.autoSelect ? accounts.find((item) => item.blocked.length === 0)?.account ?? null : 'main', accounts };

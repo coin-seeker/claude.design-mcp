@@ -81,7 +81,7 @@ export const IMPL = Object.fromEntries(Object.keys(STANDALONE_IMPL).map((name) =
 
 const ARTIFACTS_DESCRIPTIONS = {
   design_login: 'Open Chrome for Design login; report masked account email. timeoutSec: 30–290 seconds (default 180).',
-  design_accounts: 'Account login sessions, cookie expiry metadata, publish and session quotas, block reasons and recommended account. refresh:true permits headless launch; visible login windows are never attached. No cookies or raw emails returned.',
+  design_accounts: 'Account login sessions, cookie expiry metadata, publish and session quotas, block reasons and recommended account. includeUsage:false uses cached quotas only (default true). refresh:true permits headless launch; visible login windows are never attached. No cookies or raw emails returned.',
   design_list: 'List artifacts. details/detailsFor add scoped file stats. Background API.',
   design_create: 'Create/reuse artifact; fresh forces new. Require designSystem XOR withoutDesignSystem:true. attachments uploads local files with the first prompt. wait:false is async.',
   design_iterate: 'Follow-up prompt; designSystem reselects if picker exists. wait:false submits async.',

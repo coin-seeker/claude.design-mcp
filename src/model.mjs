@@ -1,3 +1,7 @@
+import { readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import path from 'node:path';
+
 const KNOWN_FAMILIES = ['opus', 'sonnet', 'haiku', 'fable'];
 const KNOWN_FAMILY_SET = new Set(KNOWN_FAMILIES);
 const REQUEST_INPUTS = new WeakMap();
@@ -27,8 +31,8 @@ export function parseModelRequest(input) {
 
 export const DEFAULT_MODEL = 'fable-5.2';
 
-export function resolveOptionalModel(model) {
-  return parseModelRequest(model || DEFAULT_MODEL);
+export function resolveOptionalModel(model, overrides) {
+  return parseModelRequest(model || readClaudeDesignDefaults(overrides).model);
 }
 
 // claude.ai/design labels its effort levels Low / Medium / High / Extra / Max.
@@ -49,8 +53,27 @@ export function normalizeEffort(value) {
   return EFFORT_LABEL_ALIASES.get(compact) ?? EFFORT_ALIASES.get(compact) ?? compact;
 }
 
-export function resolveEffort(_request, effort) {
-  return effort ?? DEFAULT_EFFORT;
+const VALID_EFFORTS = new Set(['low', 'medium', 'high', 'extra', 'max']);
+const DASHBOARD_MODEL = /^anthropic\/claude-(fable|opus|sonnet|haiku)-\d+(?:-\d+)?$/;
+
+export function readClaudeDesignDefaults(overrides = {}) {
+  const { env = process.env, readFile = readFileSync } = overrides;
+  const file = env.CLAUDE_DESIGN_SETTINGS_CONFIG
+    || path.join(env.XDG_DATA_HOME || path.join(homedir(), '.local/share'), 'opencode-dashboard/dashboard-settings.json');
+  let settings;
+  try { settings = JSON.parse(readFile(file, 'utf8')); }
+  catch { return { model: DEFAULT_MODEL, effort: DEFAULT_EFFORT }; }
+  const model = settings?.claudeDesignDefaultModel;
+  const effort = settings?.claudeDesignDefaultEffort;
+  const normalized = typeof effort === 'string' ? normalizeEffort(effort) : '';
+  return {
+    model: typeof model === 'string' && DASHBOARD_MODEL.test(model) ? model : DEFAULT_MODEL,
+    effort: VALID_EFFORTS.has(normalized) ? normalized : DEFAULT_EFFORT,
+  };
+}
+
+export function resolveEffort(_request, effort, overrides) {
+  return effort ?? readClaudeDesignDefaults(overrides).effort;
 }
 
 // A page reload resets the composer's effort to the site default (Medium), and claude.ai starts
@@ -62,8 +85,8 @@ export function rememberProjectEffort(projectId, effort) {
   if (projectId && effort) PROJECT_EFFORT.set(String(projectId), effort);
 }
 
-export function projectEffort(projectId) {
-  return PROJECT_EFFORT.get(String(projectId)) ?? DEFAULT_EFFORT;
+export function projectEffort(projectId, overrides) {
+  return PROJECT_EFFORT.get(String(projectId)) ?? readClaudeDesignDefaults(overrides).effort;
 }
 
 // textContent glues badges onto the label ("MediumRecommended"), so stop at the next capital.

@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
+import { randomUUID } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
 
 import { checkDesign } from '../src/check.mjs';
@@ -8,6 +11,7 @@ import { projectEffort, rememberProjectEffort } from '../src/model.mjs';
 import { tryAnswerQuestions } from '../src/turn.mjs';
 import { dispatchDeps } from './support/dispatch-deps.mjs';
 
+process.env.CLAUDE_DESIGN_SETTINGS_CONFIG = path.join(tmpdir(), randomUUID(), 'dashboard-settings.json');
 const CHAT_URL = 'https://claude.ai/api/omelette.v1.Omelette/Chat';
 
 // A page whose clickable buttons fire the Chat request a real follow-up turn would send.

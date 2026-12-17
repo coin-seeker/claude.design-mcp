@@ -1,5 +1,5 @@
 import { accountConfig, listAccounts, withAccount } from '../accounts.mjs';
-import { DEFAULT_MODEL } from '../model.mjs';
+import { readClaudeDesignDefaults } from '../model.mjs';
 import { SERVER_VERSION } from '../version.mjs';
 import { readAccountState, writeAccountState, maskEmail } from '../account-state.mjs';
 import { beginActivity, endActivity } from '../idle-close.mjs';
@@ -13,7 +13,7 @@ import { readCookieMetadata } from './account-cookies.mjs';
 
 const DEPS = { accountConfig, listAccounts, withAccount, readAccountState, writeAccountState, beginActivity, endActivity,
   readChromeMode, ensureSession, withRpcPage, designApiRequest, readSessionQuota, artifactsUsage,
-  readSelectionConfig, readCookieMetadata, fetchImpl: fetch, now: Date.now };
+  readClaudeDesignDefaults, readSelectionConfig, readCookieMetadata, fetchImpl: fetch, now: Date.now };
 
 // Bootstrap varies between account and user envelopes. Only the masked address crosses this boundary.
 function bootstrapEmail(value) {
@@ -99,12 +99,13 @@ export async function probeAccount(account, options = {}, overrides = {}) {
 
 export async function artifactsAccounts(args = {}, overrides = {}) {
   const deps = { ...DEPS, probeAccount, ...overrides };
-  const family = familyOf(args.model);
+  const model = args.model || deps.readClaudeDesignDefaults().model;
+  const family = familyOf(model);
   const config = deps.readSelectionConfig();
   const names = args.account === undefined ? deps.listAccounts() : [args.account];
   const accounts = await Promise.all(names.map((account) => deps.probeAccount(account,
     { refresh: args.refresh === true, includeUsage: args.includeUsage !== false, explicit: args.account !== undefined, family }, deps)));
-  return { serverVersion: SERVER_VERSION, checkedAt: new Date(deps.now()).toISOString(), model: args.model || DEFAULT_MODEL, thresholds: { autoSelect: config.autoSelect, ...config.thresholds },
+  return { serverVersion: SERVER_VERSION, checkedAt: new Date(deps.now()).toISOString(), model, thresholds: { autoSelect: config.autoSelect, ...config.thresholds },
     // Auto-select off means design_create always uses main; the recommendation must agree.
     recommended: config.autoSelect ? accounts.find((item) => item.blocked.length === 0)?.account ?? null : 'main', accounts };
 }

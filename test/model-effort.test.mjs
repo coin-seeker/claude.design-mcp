@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
 
 import { applyEffortToPage, matchEffortOption, normalizeEffort, parseModelRequest, resolveEffort, resolveOptionalModel } from '../src/model.mjs';
 
+process.env.CLAUDE_DESIGN_SETTINGS_CONFIG = path.join(tmpdir(), randomUUID(), 'dashboard-settings.json');
 const LABELS = ['Low', 'MediumRecommended', 'High', 'Extra', 'Max'];
 
 test('Given the API-style xhigh, when matching the composer labels, then it selects Extra', () => {

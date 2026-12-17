@@ -1,9 +1,13 @@
 import test from 'node:test';
+import { randomUUID } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import assert from 'node:assert/strict';
 import { artifactsAccounts, probeAccount } from '../src/artifacts/account-status.mjs';
 import { readCookieMetadata } from '../src/artifacts/account-cookies.mjs';
 import { NotLoggedInError } from '../src/session.mjs';
 
+process.env.CLAUDE_DESIGN_SETTINGS_CONFIG = path.join(tmpdir(), randomUUID(), 'dashboard-settings.json');
 const now = Date.parse('2026-11-28T00:00:00Z');
 const thresholds = { publishPct: 95, fiveHourPct: 95, weeklyPct: 95, fableWeeklyPct: 95 };
 function deps(patch = {}) {

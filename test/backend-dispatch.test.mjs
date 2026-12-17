@@ -71,6 +71,11 @@ test('preserves input schemas when advertising the artifacts backend', () => {
     tools.map(({ name, inputSchema }) => ({ name, inputSchema })),
     (key, value) => key === 'description' ? undefined : value,
   )));
+  // Only the artifacts-only bounded-wait arguments of design_check may differ.
+  const check = schemas[0].find((tool) => tool.name === 'design_check').inputSchema.properties;
+  assert.deepEqual([check.waitSec?.type, check.includeFiles?.type], ['integer', 'boolean']);
+  delete check.waitSec;
+  delete check.includeFiles;
   assert.deepEqual(schemas[0], schemas[1]);
   assert.deepEqual(Object.keys(ARTIFACTS_IMPL).sort(), Object.keys(STANDALONE_IMPL).sort());
 });

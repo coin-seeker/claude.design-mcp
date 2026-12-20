@@ -46,7 +46,7 @@ T2는 다음 순서의 UI 조작으로 구현한다.
 
 ## Evidence
 
-Evidence root: `../theseeker/.omo/evidence/claude-design-revival/T1/`
+Evidence was captured in the maintainer's private workspace and is not included in this repository.
 
 - `model-selector-opus-4-8.png`: 프로젝트 composer의 `Opus 4.8` 선택 및 전체 모델 메뉴
 - `request-payloads-opus-4-8.json`: `model = claude-opus-4-8`인 해제된 `Chat` payload

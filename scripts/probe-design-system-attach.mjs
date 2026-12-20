@@ -5,8 +5,8 @@
 //   node scripts/probe-design-system-attach.mjs "Frontend Design System"   # with picker
 //   node scripts/probe-design-system-attach.mjs                            # control, no picker
 import { mkdir, writeFile } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 
 import { applyDesignSystem } from '../src/design-system.mjs';
@@ -15,9 +15,8 @@ import { listDesignSystems } from '../src/list-systems.mjs';
 import { omelette } from '../src/rpc.mjs';
 import { awaitDesignReady, ensureSession, withOperationPage } from '../src/session.mjs';
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const evidenceDir = process.env.CLAUDE_DESIGN_EVIDENCE_DIR
-  || path.resolve(repoRoot, '../theseeker/.omo/evidence/design-gallery-claude-sync/t8-create-attach');
+  || path.join(os.tmpdir(), 'claude-design-mcp-probes', 't8-create-attach');
 const RPC_RE = /OmeletteService\/([A-Za-z]+)/;
 const requested = process.argv[2] || null;
 

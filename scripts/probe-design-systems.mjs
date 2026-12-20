@@ -2,15 +2,14 @@
 // page calls while the "Design systems" surface renders, and the raw field names those RPCs
 // return. Read-only — it never uploads anything.
 import { mkdir, writeFile } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import { omelette } from '../src/rpc.mjs';
 import { ensureSession, withOperationPage } from '../src/session.mjs';
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const evidenceDir = process.env.CLAUDE_DESIGN_EVIDENCE_DIR
-  || path.resolve(repoRoot, '../theseeker/.omo/evidence/design-gallery-claude-sync');
+  || path.join(os.tmpdir(), 'claude-design-mcp-probes', 'design-gallery-claude-sync');
 const RPC_METHOD_RE = /OmeletteService\/([A-Za-z]+)/;
 const SETTLE_MS = 6_000;
 

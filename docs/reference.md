@@ -75,10 +75,10 @@ The migration progressed in these releases:
 
 ## Using it from OpenCode (claude-design skill)
 
-The MCP supplies tools; the OpenCode `claude-design` skill supplies the workflow.
-Load `~/.config/opencode/skills/claude-design/SKILL.md` and the references it directs
-you to. The `claude-design-worker` subagent owns waiting generation/sync work and
-returns a text report, leaving the parent free to continue other work.
+The MCP supplies tools; the maintainer's own OpenCode `claude-design` skill (not
+included in this repository) supplies the workflow and references. The
+`claude-design-worker` subagent owns waiting generation/sync work and returns a text
+report, leaving the parent free to continue other work.
 
 **Design-system first:** discover a synced system before generating. `design_create`
 and `design_variants` require exactly one of `designSystem` or

@@ -1,15 +1,14 @@
 import { mkdir, writeFile } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 
 import { listProjects } from '../src/pull.mjs';
 import { ensureSession } from '../src/session.mjs';
 import { classifyTurnRequest } from '../src/turn-classify.mjs';
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const evidenceDir = process.env.CLAUDE_DESIGN_EVIDENCE_DIR
-  || path.resolve(repoRoot, '../theseeker/.omo/evidence/claude-design-revival/T1');
+  || path.join(os.tmpdir(), 'claude-design-mcp-probes', 'T1');
 const prompt = process.env.CLAUDE_DESIGN_PROBE_PROMPT
   || 'Reply briefly that the model probe was received. Do not change any design files.';
 const requestedModel = process.env.CLAUDE_DESIGN_PROBE_MODEL || null;

@@ -1,6 +1,7 @@
 {
   "name": "claude.design-mcp",
   "version": "0.25.2",
+  "license": "MIT",
   "private": true,
   "packageManager": "bun@1.4.4",
   "type": "module",

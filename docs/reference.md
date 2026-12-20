@@ -409,7 +409,7 @@ a session or launching a renderer. Keep the requested rectangle inside the page;
 `capturedSize` describes the requested crop, while `pageSize` remains the full page.
 An intentional crop has `truncated:false`; without clip the existing automatic caps apply.
 Preview owns a separate context and never navigates or closes the claude.ai session page.
-See [preview and pull contracts](docs/preview-and-pull.md) for examples.
+See [preview and pull contracts](preview-and-pull.md) for examples.
 
 ## Setup
 
